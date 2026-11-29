@@ -1,7 +1,7 @@
 """切片9 — 防互聊铁律：Agent 消息只展示不触发委派（TeamAgentX 借鉴项）."""
 from fastapi.testclient import TestClient
 
-from botteam_kernel.server import create_app
+from haneka_team.server import create_app
 
 
 def _app(tmp_path):

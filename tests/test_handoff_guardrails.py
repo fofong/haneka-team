@@ -2,9 +2,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from botteam_kernel.events import EventStore
-from botteam_kernel.handoff import HandoffService
-from botteam_kernel.server import create_app
+from haneka_team.events import EventStore
+from haneka_team.handoff import HandoffService
+from haneka_team.server import create_app
 
 
 @pytest.fixture

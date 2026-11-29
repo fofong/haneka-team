@@ -54,7 +54,20 @@ body{font:14px/1.5 -apple-system,"PingFang SC",sans-serif;color:var(--txt);displ
 .trow .tt{font-size:13px;display:flex;justify-content:space-between;gap:6px}
 .trow .meta{color:var(--sub);font-size:12px;margin-top:2px;display:flex;align-items:center;gap:8px}
 .st-badge{border-radius:3px;padding:0 6px;font-size:11px;color:#fff}
-.st-queued{background:#8f9bb3}.st-running{background:#12b7f5}.st-completed{background:#ff9a3d}.st-accepted{background:#22c55e}
+.st-queued{background:#536278}.st-running{background:#146a91}.st-awaiting_acceptance{background:#a75509}.st-completed,.st-accepted{background:#28734e}
+.st-failed{background:#9d3030}
+#task-delivery{box-sizing:border-box;margin:auto;border:1px solid var(--border);border-radius:10px;width:min(560px,calc(100% - 28px));max-height:80vh;color:var(--fg,#172134);padding:18px;overflow:auto}
+#task-delivery::backdrop{background:#17213466}
+#task-delivery h2{font-size:17px;margin:0 0 12px;overflow-wrap:anywhere}
+#task-delivery pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#f3f5f8;border-radius:6px;font:inherit;max-height:34vh;overflow:auto}
+#task-delivery-version{overflow-wrap:anywhere}
+#task-delivery-status{color:#8b3719;min-height:1.4em}
+#task-delivery .mfoot{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+#task-delivery .mfoot button{font:inherit;padding:6px 12px;border:1px solid var(--border);border-radius:5px;background:white;color:#172134;cursor:pointer}
+#task-delivery .mfoot .pri{background:#146a91;border-color:#146a91;color:white}
+#task-delivery .mfoot button:disabled{opacity:.55;cursor:wait}
+#tbrief{box-sizing:border-box;width:100%;min-height:88px;padding:7px 9px;font:inherit;resize:vertical}
+#task-create-status{color:#8b3719;min-height:1.4em}
 /* ③ 聊天区 */
 #main{flex:1;display:flex;flex-direction:column;min-width:0;container: chatmain / inline-size}
 #head{height:58px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 18px;gap:10px;flex:none;position:relative}
@@ -186,8 +199,8 @@ body{font:14px/1.5 -apple-system,"PingFang SC",sans-serif;color:var(--txt);displ
 .arow small{color:var(--sub)}
 /* 右键菜单 */
 #ctx{position:fixed;z-index:70;background:#fff;border:1px solid #e2e4e8;border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.16);display:none;min-width:120px;padding:4px 0;font-size:13px}
-#ctx div{padding:6px 18px;cursor:pointer}
-#ctx div:hover{background:#eef4fb}
+#ctx button{display:block;width:100%;padding:6px 18px;cursor:pointer;border:0;background:none;text-align:left;font:inherit;color:inherit}
+#ctx button:hover,#ctx button:focus-visible{background:#eef4fb}
 /* toast */
 #toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:rgba(30,35,45,.88);color:#fff;border-radius:6px;padding:8px 18px;font-size:13px;display:none;z-index:90}
   .att-img img{max-width:260px;border-radius:8px;display:block;margin:4px 0;cursor:zoom-in}
@@ -203,6 +216,29 @@ body{font:14px/1.5 -apple-system,"PingFang SC",sans-serif;color:var(--txt);displ
   .frow small{display:block;color:var(--fg3);font-size:11px}
   .sec .fold{display:inline-block;width:12px;color:var(--fg3);font-size:9px;transition:transform .15s}
   .sec.folded .fold{transform:rotate(-90deg)}
+/* 应用设置，与群设置分离 */
+#tab-settings{border:0;background:transparent;font-family:inherit}
+#tab-settings.on{background:#e0f6ff;color:#125475}
+#settings[hidden],body.settings-open > :is(#list,#main,#members){display:none}
+#settings{flex:1;min-width:0;overflow:auto;background:var(--qqbar);padding:clamp(16px,4vw,42px)}
+body[data-qq-preview].settings-open > #settings{grid-area:2 / 2 / 3 / -1}
+#settings .settings-content{max-width:660px;margin:0 auto}
+#settings header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+#settings h1{font-size:24px}#settings h2{font-size:16px;margin-bottom:12px}
+#settings section{background:var(--list);border:1px solid var(--border);border-radius:10px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+#settings p{margin-top:8px;color:#4d596a}
+#settings button,#settings select{font:inherit;color:inherit;background:var(--list);border:1px solid #818a98;border-radius:6px;min-height:32px;padding:4px 10px}
+#settings button{cursor:pointer}#settings button:disabled{cursor:wait;opacity:.68}
+#settings .pref{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:10px 0}
+#settings select{max-width:100%}
+#settings :focus-visible,#tab-settings:focus-visible{outline:2px solid #146fd4;outline-offset:3px}
+#settings-saved,#settings-diagnostic{min-height:1.5em}
+#settings .model-form{border-top:1px solid var(--border);padding:14px 0;margin-top:12px;min-width:0}
+#settings .model-form h3{font-size:14px}
+#settings .model-form label{display:grid;gap:5px;margin:10px 0}
+#settings .model-form input{width:100%;min-width:0;min-height:36px;border:1px solid #818a98;border-radius:6px;padding:6px 9px;font:inherit;background:var(--list);color:inherit}
+#settings .model-actions{display:flex;flex-wrap:wrap;gap:8px}
+#settings .model-status{min-height:1.5em}
 </style>
 </head>
 <body>
@@ -211,7 +247,7 @@ body{font:14px/1.5 -apple-system,"PingFang SC",sans-serif;color:var(--txt);displ
   <div class="tab on" id="tab-msg" title="消息" onclick="switchTab('msg')">💬<u>消息</u><span class="dot" id="msgdot"></span></div>
   <div class="tab" id="tab-contacts" title="联系人" onclick="switchTab('contacts')">👥<u>联系人</u></div>
   <div class="tab" id="tab-tasks" title="任务" onclick="switchTab('tasks')">📋<u>任务</u></div>
-  <div class="tab bot-gap" title="关于" onclick="aboutModal()">⚙️<u>关于</u></div>
+  <button class="tab bot-gap" type="button" id="tab-settings" aria-controls="settings" aria-expanded="false" onclick="showSettings(this)"><span aria-hidden="true">⚙️</span><u>设置</u></button>
   <div class="brand">Haneka Team</div>
 </div>
 <div id="list">
@@ -262,9 +298,41 @@ body{font:14px/1.5 -apple-system,"PingFang SC",sans-serif;color:var(--txt);displ
     <span title="聊天记录" onclick="openSearch()">🕘</span>
   </div>
 </div>
+<main id="settings" aria-labelledby="settings-title" hidden><div class="settings-content">
+  <header><h1 id="settings-title" tabindex="-1">设置</h1><button type="button" onclick="closeSettings()">返回</button></header>
+  <section><h2>消息与界面</h2>
+    <div class="pref"><label for="settings-shortcut">发送快捷键</label><select id="settings-shortcut">
+      <option value="enter">Enter 发送</option><option value="modifier">Ctrl / ⌘ + Enter 发送</option>
+    </select></div>
+    <label class="pref"><input id="settings-members" type="checkbox">显示群成员侧栏</label>
+    <p>偏好仅保存在本客户端，不改变群设置。</p><p id="settings-saved" role="status"></p>
+  </section>
+  <section><h2>Team 服务连接</h2>
+    <p>Team 服务：<code id="settings-api"></code></p>
+    <p><button type="button" onclick="checkTeamConnection(this)">检测连接</button></p>
+    <p id="settings-diagnostic" role="status"></p>
+    <p>此处只检测 Team 服务，不代表模型或 <strong>Haneka Agent</strong> 在线。</p>
+    <!-- exchange-preview -->
+  </section>
+  <section id="model-settings" aria-labelledby="model-settings-title" hidden>
+    <h2 id="model-settings-title">大模型接入管理</h2>
+    <p>本机配置可留空。执行顺序：可用本机 → 内网共享 → 云端（未设置内网时）。已配置的模型失效时不会擅自切换。</p>
+    <p>检测只核对连接与模型 ID，不发送任务、不调用生成。云端任务须单次授权，凭证由运维绑定，不保存在本页。</p>
+    <p id="model-settings-state" role="status"></p>
+    <div id="model-profiles"></div>
+    <button id="model-settings-reload" type="button" hidden>重新读取模型配置</button>
+  </section>
+  <section><h2>关于 Haneka Team</h2><p>多方人机协同项目交付平台 · 多 Agent 独立角色协作任务交付</p><p>HongYun Lab（红云实验室） · MIT</p></section>
+</div></main>
 <div id="card"></div>
 <div id="ctx"></div>
 <div id="toast"></div>
+<dialog id="task-delivery" aria-label="任务交付">
+  <h2 id="task-delivery-title" tabindex="-1"></h2>
+  <p id="task-delivery-meta"></p><pre id="task-delivery-text" tabindex="0"></pre>
+  <p id="task-delivery-version"></p><p id="task-delivery-status" role="status"></p>
+  <form method="dialog" class="mfoot"><button>关闭</button><button id="task-delivery-accept" class="pri" type="button">确认验收这版交付</button></form>
+</dialog>
 <div class="mask" id="mask" onclick="if(event.target===this)closeModals()">
   <div class="modal" id="modal"></div>
 </div>
@@ -277,6 +345,144 @@ let gid = null, lastSeq = 0, ws = null, MEMBERS = [], GROUPS = [], MSGS = {}, RE
 
 function LS(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } }
 function SLS(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
+const prefsKey='haneka-team:client-settings:v1';
+const savedPrefs=LS(prefsKey,{}) || {};
+const prefs={shortcut:savedPrefs.shortcut==='modifier'?'modifier':'enter', members:savedPrefs.members!==false};
+let settingsReturn=null;
+function applyClientPreferences(){
+  $('members').classList.toggle('hidden',priv || !prefs.members);
+  $('text').placeholder=prefs.shortcut==='modifier'?'输入消息，Ctrl / ⌘ + Enter 发送，Enter 换行，@ 选择成员':'输入消息，Enter 发送，Shift+Enter 换行，@ 唤起成员选择';
+}
+function showSettings(trigger){
+  settingsReturn=trigger;
+  hideAt(); hideCtx(); closeModals();
+  $('settings-shortcut').value=prefs.shortcut;
+  $('settings-members').checked=prefs.members;
+  try{ $('settings-api').textContent=new URL(API,location.href).origin; }
+  catch(e){ $('settings-api').textContent='地址无效'; }
+  $('settings').hidden=false;
+  document.body.classList.add('settings-open');
+  trigger.setAttribute('aria-expanded','true');
+  trigger.classList.add('on');
+  $('settings-title').focus();
+  if(!$('model-settings').hidden && !modelSettingsDirty()) loadModelSettings();
+}
+function closeSettings(restore=true){
+  if($('settings').hidden) return;
+  document.body.classList.remove('settings-open');
+  $('settings').hidden=true;
+  if(settingsReturn){
+    settingsReturn.setAttribute('aria-expanded','false');
+    settingsReturn.classList.remove('on');
+    if(restore) settingsReturn.focus();
+    settingsReturn=null;
+  }
+}
+function saveClientPreferences(){
+  prefs.shortcut=$('settings-shortcut').value;
+  prefs.members=$('settings-members').checked;
+  applyClientPreferences();
+  try{ SLS(prefsKey,prefs); $('settings-saved').textContent='已保存到本客户端。'; }
+  catch(e){ $('settings-saved').textContent='本窗口已生效，但无法保存到本客户端。'; }
+}
+$('settings-shortcut').addEventListener('change',saveClientPreferences);
+$('settings-members').addEventListener('change',saveClientPreferences);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!e.isComposing&&!$('settings').hidden){ e.preventDefault();closeSettings(); }
+});
+async function checkTeamConnection(button){
+  const note=$('settings-diagnostic');
+  button.disabled=true; note.textContent='正在检测…';
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),4000);
+  try{
+    const response=await fetch(API+'/groups',{cache:'no-store',redirect:'error',signal:controller.signal});
+    if(!response.ok || !Array.isArray(await response.json())) throw new Error('invalid Team response');
+    note.textContent='Team 服务可用。';
+  }catch(e){ note.textContent='无法连接 Team 服务，请检查网络后重试。'; }
+  finally{ clearTimeout(timer); button.disabled=false; }
+}
+const modelLabels={local:['本机模型','http://127.0.0.1:11434/v1'],server:['内网共享模型（如 Host66）','http://内网IPv4:端口/v1'],cloud:['云端大模型 · Credits 计量网关','http://127.0.0.1:端口/v1/team-model']};
+const modelStates={ready:'连接就绪，已匹配所填模型。未验证任务能力。',gateway_configured:'网关已认证，配置中的模型 ID 匹配；未探测上游或余额。',gateway_synthetic:'网关已认证，模型 ID 匹配；当前是合成测试模式。',loading:'模型正在加载，请稍后检测。',unbound:'云端网关尚未绑定授权凭证。',unauthorized:'认证失败，请检查网关授权。',model_missing:'已连接，但未找到所填模型 ID。',down:'服务不可用，请核对地址和网关状态。'};
+const modelPath='/local/model-settings';
+let modelSaved=null, modelBusy=false;
+function modelSettingsDirty(){
+  return modelSaved && [...$('model-profiles').children].some(form=>{
+    const saved=modelSaved[form.dataset.kind];
+    return form.elements.url.value!==(saved?.url||'') || form.elements.model.value!==(saved?.model||'');
+  });
+}
+function setModelBusy(busy){
+  modelBusy=busy;
+  for(const form of $('model-profiles').children){
+    for(const field of form.elements) field.disabled=busy || !modelSaved || (field.dataset.op==='delete' && !modelSaved[form.dataset.kind]);
+  }
+}
+function applyModelProfile(form, saved){
+  form.elements.url.value=saved?.url||'';
+  form.elements.model.value=saved?.model||'';
+  form.querySelector('.model-configured').textContent=saved?'已配置 · 可检测连接':'未配置';
+  form.querySelector('.model-status').textContent='';
+}
+async function modelRequest(path, method, data){
+  const headers={'X-Haneka-Model-Settings':'1'};
+  if(data) headers['Content-Type']='application/json';
+  const r=await fetch(modelPath+path,{method,headers,body:data?JSON.stringify(data):undefined,cache:'no-store',redirect:'error'});
+  if(!r.ok){
+    const body=await r.json().catch(()=>null);
+    throw new Error(typeof body?.detail==='string'?body.detail:(r.status===422?'请检查地址和模型 ID。':'模型设置服务不可用。'));
+  }
+  return r.json();
+}
+async function loadModelSettings(){
+  if(modelBusy) return;
+  const note=$('model-settings-state'), retry=$('model-settings-reload');
+  setModelBusy(true); retry.hidden=true; note.textContent='正在读取本机模型配置…';
+  try{
+    modelSaved=await modelRequest('','GET');
+    for(const form of $('model-profiles').children) applyModelProfile(form,modelSaved[form.dataset.kind]);
+    note.textContent=Object.values(modelSaved).some(Boolean)?'配置保存在本机 Team 服务中。':'还没有配置模型。若无本机模型，可直接配置云端网关。';
+  }catch(e){modelSaved=null; note.textContent='无法读取模型配置。未启用其他模型。'; retry.hidden=false;}
+  finally{setModelBusy(false);}
+}
+async function changeModel(form,op){
+  if(modelBusy || !modelSaved || (op!=='delete' && !form.reportValidity())) return;
+  const kind=form.dataset.kind, note=form.querySelector('.model-status');
+  const data={url:form.elements.url.value.trim(),model:form.elements.model.value.trim()};
+  setModelBusy(true); note.textContent=op==='probe'?'正在检测…':'正在保存…';
+  try{
+    if(op==='probe'){
+      const out=await modelRequest('/'+kind+'/probe','POST',data);
+      note.textContent=modelStates[out.state]||modelStates.down;
+    }else{
+      modelSaved=await modelRequest('/'+kind,op==='delete'?'DELETE':'PUT',op==='delete'?null:data);
+      applyModelProfile(form,modelSaved[kind]);
+      $('model-settings-state').textContent='配置保存在本机 Team 服务中。';
+      note.textContent=op==='delete'?'已移除配置。':'已保存配置。检测连接可核对模型 ID。';
+    }
+  }catch(e){note.textContent=e instanceof TypeError?'无法连接模型设置服务，请重试。':e.message;}
+  finally{setModelBusy(false);}
+}
+if(document.body.dataset.modelSettings==='1' && API===location.origin){
+  $('model-settings').hidden=false;
+  for(const [kind,[title,hint]] of Object.entries(modelLabels)){
+    const form=document.createElement('form');
+    form.className='model-form'; form.dataset.kind=kind; form.autocomplete='off';
+    form.innerHTML=`<h3 id="profile-${kind}">${title}</h3><p class="model-configured"></p>
+      <label>服务地址<input name="url" required maxlength="500" placeholder="${hint}" spellcheck="false"></label>
+      <label>模型 ID<input name="model" required maxlength="200" spellcheck="false"></label>
+      <div class="model-actions"><button type="submit">保存配置</button>
+      <button type="button" data-op="probe">检测模型</button><button type="button" data-op="delete">移除配置</button></div>
+      <p class="model-status" role="status"></p>`;
+    form.setAttribute('aria-labelledby','profile-'+kind);
+    form.addEventListener('submit',e=>{e.preventDefault();changeModel(form,'save');});
+    form.querySelectorAll('button[data-op]').forEach(b=>b.addEventListener('click',()=>changeModel(form,b.dataset.op)));
+    form.addEventListener('input',()=>{form.querySelector('.model-status').textContent='未保存的修改。';});
+    $('model-profiles').append(form);
+  }
+  setModelBusy(false);
+  $('model-settings-reload').addEventListener('click',loadModelSettings);
+}
+applyClientPreferences();
 async function j(url, opt){ const r = await fetch(API+url, opt); return r.json(); }
 async function jp(url, body){ return j(url, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}); }
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -299,6 +505,7 @@ async function loadIds(){ try{ IDS={}; (await j('/ids')).forEach(i=>IDS[i.ref]=i
 
 // ---- Tab 切换 ----
 function switchTab(t){
+  closeSettings(false);
   TAB=t;
   for(const k of ['msg','contacts','tasks']){ $('tab-'+k).classList.toggle('on',k===t); $('pane-'+k).classList.toggle('on',k===t); }
   if(t==='contacts') renderContacts();
@@ -309,7 +516,7 @@ function onSearch(v){ if(TAB==='contacts') renderContacts(v); }
 // ---- 会话列表 ----
 async function loadConvs(){
   let gs = await j('/groups');
-  if(!gs.length){ const g = await jp('/groups',{name:'Hetu 研发群',mode:'default_single'}); gs=[g]; }
+  if(!gs.length){ const g = await jp('/groups',{name:'Haneka 研发群',mode:'default_single'}); gs=[g]; }
   GROUPS = gs;
   const seen=LS('ht_seen',{}), pins=LS('ht_pins',{}), mutes=LS('ht_mutes',{});
   const items=[];
@@ -359,13 +566,18 @@ function renderAnnounce(){
 }
 
 // ---- 打开会话 ----
+let groupNavigation=0;
 async function openGroup(id){
+  const navigation=++groupNavigation;
+  if(TAB!=='msg') switchTab('msg');
+  if(ws){ ws.onclose=null; ws.onmessage=null; ws.close(); ws=null; }
+  $('status').textContent='连接中…';
   gid=id; lastSeq=0; lastTimeCut=0; lastSender=null; REPLY=null; renderQuote(); MSGS={};
   $('msgs').innerHTML='';
-  const gs = await j('/groups'); GROUPS=gs;
+  const gs = await j('/groups'); if(navigation!==groupNavigation)return false; GROUPS=gs;
   const g = gs.find(x=>x.group_id===id); if(!g) return;
   priv = isPrivate(g);
-  $('members').classList.toggle('hidden', priv);
+  applyClientPreferences();
   $('adminbtn').style.display = priv?'none':'';
   const who = priv? g.name.replace(/^与/,'').replace(/的私聊$/,'') : g.name;
   $('gname').textContent = who;
@@ -373,11 +585,12 @@ async function openGroup(id){
   $('pinbar').style.display='none'; PIN_MID=null; clearThinking();
   renderAnnounce(); loadPins();
   const ms = await j(`/groups/${id}/messages`);
+  if(navigation!==groupNavigation)return false;
   ms.forEach(m=>addMsg({kind:'message.created',payload:m}));
-  const mem = await j(`/groups/${id}/members`); MEMBERS=mem; renderMembers();
+  const mem = await j(`/groups/${id}/members`); if(navigation!==groupNavigation)return false; MEMBERS=mem; renderMembers();
   if(ms.length){ const seen=LS('ht_seen',{}); seen[gid]=ms[ms.length-1].group_seq; SLS('ht_seen',seen); }
   connectWS(); loadConvs();
-  if(TAB!=='msg') switchTab('msg');
+  return true;
 }
 async function refreshMembers(){ if(!gid) return; MEMBERS = await j(`/groups/${gid}/members`); renderMembers(); }
 function renderMembers(q){
@@ -406,8 +619,9 @@ function render(e){
   else if(e.kind==='route.decided') addSys(`路由裁决：${p.responders.length} 个应答者 · ${p.estimated_cost}`);
   else if(e.kind==='task.created') addSys(`任务入队：${p.title} → ${p.assignee}`);
   else if(e.kind==='run.started') addSys(`开始执行 run ${p.run_id.slice(0,6)}…`);
-  else if(e.kind==='run.completed') addSys(`执行完成（待验收）：${p.result||''}`);
-  else if(e.kind==='task.accepted') addSys(`任务已验收 ✔ by ${p.accepted_by}`);
+  else if(e.kind==='run.completed') addSys('已提交交付，待验收 · 在任务页核对交付内容');
+  else if(e.kind==='run.failed') addSys('本次执行未产出可验收成果，未自动重跑');
+  else if(e.kind==='task.accepted') addSys(`任务${p.delivery_sha256?'已验收':'有历史验收记录'} · ${p.accepted_by}`);
   else if(e.kind==='budget.exceeded') addSys(`⛔ 预算超限强制停止：${p.agent_id} ${p.dimension}=${p.limit}`);
   else if(e.kind==='handoff.accepted') addSys(`结构化交接：${p.from} → ${(p.targets||[]).join('、')}`);
   else if(e.kind==='group.announcement_set'){ addSys(`📢 群公告已更新：${p.text}`); const g=GROUPS.find(x=>x.group_id===p.group_id); if(g) g.announcement={text:p.text,set_by:p.set_by}; renderAnnounce(); }
@@ -419,6 +633,10 @@ function render(e){
   else if(e.kind==='message.reacted'){ if(p.group_id===gid) setTimeout(()=>applyReactDom(p.message_id),50); }
   else if(e.kind==='message.pinned'||e.kind==='message.unpinned'){ if(p.group_id===gid) loadPins(); }
   if(e.kind==='message.created' && p.sender!==ME && p.sender!=='system') clearThinking();
+  if(TAB==='tasks' && ['task.created','run.started','run.completed','run.failed','task.accepted'].includes(e.kind)){
+    clearTimeout(taskRefreshTimer);
+    taskRefreshTimer=setTimeout(()=>{ if(TAB==='tasks') renderTasks(); },60);
+  }
 }
 function touchConvPreview(p){
   const el = document.querySelector(`#pane-msg .conv[onclick="openGroup('${gid}')"] .pv`);
@@ -606,12 +824,12 @@ function renderQuote(){
 let ctxHandler=null;
 function showCtx(ev, items, fn){
   const c=$('ctx');
-  c.innerHTML=items.map(t=>`<div>${esc(t)}</div>`).join('');
+  c.innerHTML=items.map(t=>`<button type="button">${esc(t)}</button>`).join('');
   c.style.display='block';
   c.style.left=Math.min(ev.clientX, innerWidth-140)+'px';
   c.style.top=Math.min(ev.clientY, innerHeight-items.length*32-16)+'px';
   ctxHandler=fn;
-  c.querySelectorAll('div').forEach((d,i)=>d.onclick=()=>{ hideCtx(); ctxHandler(i); });
+  c.querySelectorAll('button').forEach((d,i)=>d.onclick=()=>{ hideCtx(); ctxHandler(i); });
 }
 function hideCtx(){ $('ctx').style.display='none'; }
 document.addEventListener('click', e=>{ if(!e.target.closest('#ctx')) hideCtx(); if(!e.target.closest('#card')) $('card').style.display='none'; if(!e.target.closest('#emoji')&&!e.target.closest('#toolbar')) $('emoji').style.display='none'; });
@@ -632,13 +850,15 @@ async function send(){
   clearReply();
 }
 $('text').addEventListener('keydown', e=>{
+  if(e.isComposing || e.keyCode===229) return;
   if($('atbox').style.display==='block'){
     if(e.key==='ArrowDown'){e.preventDefault();moveAt(1);return;}
     if(e.key==='ArrowUp'){e.preventDefault();moveAt(-1);return;}
     if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();pickAt(atIdx);return;}
     if(e.key==='Escape'){hideAt();return;}
   }
-  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}
+  const modified=e.ctrlKey||e.metaKey;
+  if(e.key==='Enter'&&!e.shiftKey&&!e.altKey&&(prefs.shortcut==='modifier'?modified:!modified)){e.preventDefault();send();}
 });
 $('text').addEventListener('input', updateAt);
 $('text').addEventListener('keyup', e=>{ if(!['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(e.key)) updateAt(); });
@@ -723,10 +943,10 @@ function toggleFold(k){ const f=LS('ht_fold',{}); f[k]=!f[k]; SLS('ht_fold',f); 
 function aboutModal(){ openModal(`<h3>关于<span onclick="closeModals()">✕</span></h3><div class="mbody" style="text-align:center;padding:20px 18px">
   <img src="logo.jpg" style="width:76px;height:76px;border-radius:16px;box-shadow:0 2px 10px rgba(0,0,0,.12)">
   <div style="font-size:19px;font-weight:600;margin-top:12px">Haneka Team</div>
-  <div style="color:#5a6472;margin-top:4px">多方协同项目交付 Agent 平台</div>
+  <div style="color:#5a6472;margin-top:4px">多方人机协同项目交付平台</div>
   <div style="color:#00cafc;margin:12px 0;font-weight:600;letter-spacing:2px">多元 · 共生 · 协同 · 演化</div>
-  <div style="color:#989eb4;font-size:12px">Haneka Agent · 多元智能体</div>
-  <div style="color:#b0b3bf;font-size:12px;margin-top:10px">HongYun Lab · MIT License</div>
+  <div style="color:#989eb4;font-size:12px">Haneka Agent · Haneka 多元智能体</div>
+  <div style="color:#b0b3bf;font-size:12px;margin-top:10px">HongYun Lab（红云实验室） · MIT License</div>
 </div>`) }
 function selectFriend(ev,el,name){ document.querySelectorAll('.frow.sel').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); if(name) showCard(ev,name); }
 function addMenu(ev){
@@ -774,18 +994,27 @@ async function newGroup(){
 }
 
 // ---- 任务 ----
-const ST_CN={queued:'待认领',running:'执行中',completed:'待验收',accepted:'已验收'};
+const ST_CN={queued:'待执行',running:'执行中',awaiting_acceptance:'待验收',completed:'已验收',accepted:'已验收',failed:'执行失败'};
 const AT_CN={open:'招标中',claimed:'执行中',submitted:'待验收',settled:'已结算',refunded:'已退回',cancelled:'已撤单',expired:'已过期'};
 const CATS={simple:1,research:20,code:30,audit:50,verify:0};
+let taskRefreshTimer, taskListRevision=0;
+function taskState(t){return t.status==='completed'&&!t.delivery_sha256?'历史验收':(ST_CN[t.status]||'状态未知');}
 async function renderTasks(){
-  const [ts,at,cr,rep]=await Promise.all([
-    gid? j(`/groups/${gid}/tasks`) : Promise.resolve([]),
-    j('/a2a/tasks'), j(`/credits/${ME}`), j(`/reputation/${ME}`)]);
-  const rows = ts.map(t=>`<div class="trow">
-    <div class="tt"><span>${esc(t.title)}</span><span class="st-badge st-${t.status}">${ST_CN[t.status]||t.status}</span></div>
+  const rev=++taskListRevision, group=gid, pane=$('pane-tasks');
+  const groupName=(GROUPS.find(g=>g.group_id===group)||{}).name||'';
+  const read=async path=>{const r=await fetch(API+path); if(!r.ok) throw new Error('Task data unavailable'); return r.json();};
+  const [local,market]=await Promise.allSettled([
+    group? read(`/groups/${group}/tasks`) : Promise.resolve([]),
+    Promise.all([read('/a2a/tasks'),read(`/credits/${encodeURIComponent(ME)}`),read(`/reputation/${encodeURIComponent(ME)}`)])]);
+  if(rev!==taskListRevision||group!==gid||TAB!=='tasks')return;
+  const ts=Array.isArray(local.value)?local.value:[];
+  const [at,cr,rep]=market.value||[[],{},{}];
+  const rows = ts.map(t=>{const delivered=['awaiting_acceptance','completed'].includes(t.status);
+    return `<div class="trow">
+    <div class="tt"><span>${esc(t.title)}</span><span class="st-badge st-${esc(t.status)}">${taskState(t)}</span></div>
     <div class="meta">负责: ${esc(t.assignee)}
-      ${t.status==='completed'?`<button class="btn-s pri" onclick="acceptTask('${t.task_id}')">验收</button>`:''}</div></div>`).join('')
-    || '<div style="padding:14px;color:#9aa1ab;font-size:12px">当前群暂无任务</div>';
+      ${(t.brief||delivered)&&/^[a-f0-9]{32}$/.test(t.task_id)?`<button class="btn-s" onclick="showTaskDelivery('${t.task_id}',this)">${delivered?'查看交付':'查看任务'}</button>`:''}</div></div>`;}).join('')
+    || (Array.isArray(local.value)?'<div style="padding:14px">当前群暂无任务</div>':'<p role="status" style="padding:14px">暂无法读取群任务。<button class="btn-s" onclick="renderTasks()">重试</button></p>');
   const rate=rep.settled+rep.refunded? Math.round(rep.success_rate*100)+'%' : '—';
   const arows=at.map(t=>{
     const mine=t.publisher===ME, claimed=t.claimer===ME, evalr=t.evaluator===ME;
@@ -799,10 +1028,11 @@ async function renderTasks(){
       ${t.artifact?`<div style="color:#989eb4">交付: ${esc(t.artifact).slice(0,40)}</div>`:''}
       ${btns?'<div style="margin-top:4px">'+btns+'</div>':''}</div></div>`;}).join('')
     || '<div style="padding:14px;color:#9aa1ab;font-size:12px">市场暂无任务</div>';
-  $('pane-tasks').innerHTML = `<div class="sec">📋 任务 · ${esc((GROUPS.find(g=>g.group_id===gid)||{}).name||'')}</div>
+  const legacy=market.status==='fulfilled'?`<div class="sec">旧版任务试点 <span style="float:right;font-weight:400;font-size:12px">试点点数 ${cr.balance} · 信誉 ${rate}</span></div>
+    <div style="padding:8px 14px"><button class="btn-s pri" onclick="publishTask()">＋ 发布任务</button></div>${arows}`:'';
+  pane.innerHTML = `<div class="sec">📋 任务 · ${esc(groupName)}</div>
     <div style="padding:8px 14px"><button class="btn-s pri" onclick="newTask()">＋ 新建任务</button></div>${rows}
-    <div class="sec">🌐 A2A 任务市场 <span style="float:right;font-weight:400;font-size:12px">余额 ${cr.balance} 点 · 信誉 ${rate}</span></div>
-    <div style="padding:8px 14px"><button class="btn-s pri" onclick="publishTask()">＋ 发布任务</button></div>${arows}`;
+    ${legacy}`;
 }
 function publishTask(){
   openModal(`<h3>发布 A2A 任务<span onclick="closeModals()">✕</span></h3>
@@ -840,17 +1070,71 @@ async function cancelTask(id){ const r=await fetch(`/a2a/tasks/${id}/cancel`,{me
   if(!r.ok) return toast((await r.json()).error||'失败'); renderTasks(); toast('已撤单退款'); }
 function newTask(){
   const agents=MEMBERS.filter(m=>m.kind==='agent');
-  openModal(`<h3>新建任务<span onclick="closeModals()">✕</span></h3>
-    <div class="mbody"><label>任务标题</label><input id="ttitle">
-    <label>负责 Agent</label><select id="tassignee">${agents.map(a=>`<option>${esc(a.name)}</option>`).join('')}</select></div>
-    <div class="mfoot"><button onclick="closeModals()">取消</button><button class="pri" onclick="createTask()">创建</button></div>`);
+  if(!gid||!agents.length)return toast('请在群内添加 Agent 成员后创建任务');
+  const local=document.body.hasAttribute('data-local-task-execution');
+  openModal(`<h3>新建任务<button type="button" onclick="closeModals()" aria-label="关闭">✕</button></h3>
+    <form onsubmit="event.preventDefault();createTask(this)">
+      <div class="mbody"><label for="ttitle">任务标题</label><input id="ttitle" required maxlength="240">
+      <label for="tassignee">负责 Agent</label><select id="tassignee" required>${agents.map(a=>`<option>${esc(a.name)}</option>`).join('')}</select>
+      ${local?'<label for="tbrief">执行说明</label><textarea id="tbrief" maxlength="8192" aria-describedby="tbrief-help"></textarea><p id="tbrief-help">只有执行说明会发送给选定模型。留空仅建任务，不启用 Worker 执行。试点请用非敏感文本。</p>':''}
+      <p id="task-create-status" role="status"></p></div>
+      <div class="mfoot"><button type="button" onclick="closeModals()">取消</button><button type="submit" class="pri">创建</button></div></form>`);
+  $('ttitle').focus();
 }
-async function createTask(){
-  const title=$('ttitle').value.trim(); if(!title) return toast('标题不能为空');
-  await jp('/tasks',{group_id:gid,assignee:$('tassignee').value,title});
-  closeModals(); renderTasks(); toast('任务已创建（入队）');
+async function createTask(form){
+  const feedback=form.querySelector('#task-create-status'), button=form.querySelector('button[type="submit"]');
+  if(button.disabled)return;
+  const title=form.querySelector('#ttitle').value.trim(), assignee=form.querySelector('#tassignee').value;
+  const brief=form.querySelector('#tbrief')?.value.trim();
+  if(!title||!assignee){ feedback.textContent='请输入标题并选择 Agent。'; return; }
+  button.disabled=true; feedback.textContent='正在创建…';
+  try{
+    const response=await fetch(API+'/tasks',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({group_id:gid,assignee,title,...(brief?{brief}:{})})});
+    const task=await response.json();
+    if(!response.ok||task.status!=='queued'){
+      feedback.textContent=typeof task.detail==='string'?task.detail:'任务未创建，请检查表单。'; return;
+    }
+    if(form.isConnected)closeModals(); renderTasks(); toast('任务已创建（待执行）');
+  }catch(e){ feedback.textContent='无法确认是否保存，请先检查任务列表再重试。'; }
+  finally{button.disabled=false;}
 }
-async function acceptTask(id){ await jp(`/tasks/${id}/accept`,{accepted_by:ME}); renderTasks(); toast('已验收'); }
+async function showTaskDelivery(id,trigger){
+  const group=gid;
+  trigger.disabled=true;
+  const dialog=$('task-delivery'), button=$('task-delivery-accept'), feedback=$('task-delivery-status');
+  try{
+    const response=await fetch(`${API}/tasks/${id}`);
+    if(!response.ok) throw new Error('Task detail unavailable');
+    const task=await response.json(), delivery=task.delivery;
+    if(group!==gid||task.group_id!==group||TAB!=='tasks'||dialog.open)return;
+    $('task-delivery-title').textContent=task.title;
+    $('task-delivery-meta').textContent=`${taskState(task)} · 执行者：${task.assignee}${task.accepted_by?' · 验收记录：'+task.accepted_by:''}`;
+    $('task-delivery-text').textContent=delivery?.text||(task.brief?'执行说明：\n'+task.brief:'无可核对的交付文本。');
+    $('task-delivery-version').textContent=delivery?'交付 SHA-256：'+delivery.sha256:(task.brief?'群任务 ID：'+task.task_id:'');
+    feedback.textContent=task.status==='failed'?'本次执行未提交成果，不会自动重跑。':'';
+    button.hidden=!(delivery&&task.status==='awaiting_acceptance'&&task.assignee!==ME);
+    button.disabled=false;
+    button.onclick=()=>acceptTask(task,button);
+    dialog.showModal();
+    $('task-delivery-title').focus();
+  }catch(e){ toast('无法读取交付，请重试。'); }
+  finally{trigger.disabled=false;}
+}
+async function acceptTask(task,button){
+  const dialog=$('task-delivery'), feedback=$('task-delivery-status');
+  button.disabled=true;
+  feedback.textContent='正在记录验收…';
+  try{
+    const response=await fetch(`${API}/tasks/${task.task_id}/accept`,{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({accepted_by:ME,run_id:task.delivery.run_id,delivery_sha256:task.delivery.sha256})});
+    const saved=await response.json();
+    if(!response.ok||saved.status!=='completed'){ feedback.textContent=saved.detail||'验收未通过'; return; }
+    dialog.close();
+    await renderTasks(); toast('已记录验收');
+  }catch(e){ feedback.textContent='无法确认验收状态，请刷新任务列表。'; }
+  finally{button.disabled=false;}
+}
 async function quoteAsTask(){
   if(!REPLY) return;
   const agents=MEMBERS.filter(m=>m.kind==='agent');

@@ -5,9 +5,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from botteam_kernel.events import EventStore
-from botteam_kernel.groups import GroupService
-from botteam_kernel.server import create_app
+from haneka_team.events import EventStore
+from haneka_team.groups import GroupService
+from haneka_team.server import create_app
 
 
 @pytest.fixture()
@@ -23,7 +23,7 @@ def _group(client, name="研发群"):
 
 def test_list_group_tasks(client):
     gid = _group(client)
-    t1 = client.post("/tasks", json={"group_id": gid, "assignee": "hetu", "title": "写调研报告"}).json()
+    t1 = client.post("/tasks", json={"group_id": gid, "assignee": "haneka", "title": "写调研报告"}).json()
     client.post("/tasks", json={"group_id": gid, "assignee": "avatar", "title": "安全审查"})
     other = _group(client, "别的群")
     client.post("/tasks", json={"group_id": other, "assignee": "x", "title": "别群任务"})

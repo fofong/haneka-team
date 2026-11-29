@@ -1,8 +1,8 @@
 """切片10 — 审批闸门 Approval（agentes.chat 借鉴：actionHash 绑定 + 状态机 + TTL）."""
 import pytest
 
-from botteam_kernel.approvals import ApprovalService
-from botteam_kernel.events import EventStore
+from haneka_team.approvals import ApprovalService
+from haneka_team.events import EventStore
 
 
 class Clock:
@@ -101,7 +101,7 @@ def test_http_endpoints(tmp_path):
     """REST 接线：请求→他人批准→消费 全链路."""
     from fastapi.testclient import TestClient
 
-    from botteam_kernel.server import create_app
+    from haneka_team.server import create_app
 
     c = TestClient(create_app(str(tmp_path / "h.db")))
     g = c.post("/groups", json={"name": "g"}).json()["group_id"]

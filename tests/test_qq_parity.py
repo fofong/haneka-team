@@ -7,7 +7,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from botteam_kernel.server import create_app
+from haneka_team.server import create_app
 
 
 @pytest.fixture()
@@ -114,7 +114,7 @@ def test_recall_counterexamples(client):
 
 def test_react_toggle_and_counterexample(client):
     gid = _group(client)
-    m = client.post(f"/groups/{gid}/messages", json={"sender": "hetu", "text": "任务完成"}).json()
+    m = client.post(f"/groups/{gid}/messages", json={"sender": "haneka", "text": "任务完成"}).json()
     client.post(f"/groups/{gid}/messages/{m['message_id']}/react", json={"member": "沣锅", "emoji": "👍"})
     ms = client.get(f"/groups/{gid}/messages").json()
     assert ms[0]["reactions"]["👍"] == ["沣锅"]
@@ -144,10 +144,10 @@ def test_search_messages_by_keyword_and_sender(client):
     gid = _group(client)
     other = _group(client, "他群")
     client.post(f"/groups/{gid}/messages", json={"sender": "沣锅", "text": "部署到 168"})
-    client.post(f"/groups/{gid}/messages", json={"sender": "hetu", "text": "168 部署完成"})
+    client.post(f"/groups/{gid}/messages", json={"sender": "haneka", "text": "168 部署完成"})
     client.post(f"/groups/{other}/messages", json={"sender": "沣锅", "text": "别群的部署"})
     hits = client.get(f"/groups/{gid}/messages", params={"q": "168"}).json()
     assert len(hits) == 2
-    hits2 = client.get(f"/groups/{gid}/messages", params={"q": "部署", "sender": "hetu"}).json()
-    assert len(hits2) == 1 and hits2[0]["sender"] == "hetu"  # 反例: 发送者过滤
+    hits2 = client.get(f"/groups/{gid}/messages", params={"q": "部署", "sender": "haneka"}).json()
+    assert len(hits2) == 1 and hits2[0]["sender"] == "haneka"  # 反例: 发送者过滤
     assert len(client.get(f"/groups/{gid}/messages", params={"q": "不存在词"}).json()) == 0

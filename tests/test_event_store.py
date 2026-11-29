@@ -1,6 +1,6 @@
 """Tracer bullet 1: persistent event store (§5.4 持久事件表 + 幂等 + 断线续传)."""
 import pytest
-from botteam_kernel.events import EventStore
+from haneka_team.events import EventStore
 
 
 @pytest.fixture()

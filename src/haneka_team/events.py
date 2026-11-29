@@ -1,14 +1,20 @@
-"""Persistent event store — §5.4 持久事件表 + Outbox + 幂等消费 + 断线续传游标."""
+"""Persistent event store — §5.4 持久事件表 + Outbox + 幂等消费 + 断线续传游标.
+
+线程安全：单一 sqlite 连接跨线程共享（FastAPI 同步端点跑在线程池），
+所有读写经 _lock 串行化——F0 十路并发实测抓到无锁时 "cannot commit" 竞态。
+"""
 from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import uuid
 
 
 class EventStore:
     def __init__(self, path: str):
         self._db = sqlite3.connect(path, check_same_thread=False)
+        self._lock = threading.RLock()
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.execute(
@@ -24,6 +30,10 @@ class EventStore:
         self._db.commit()
 
     def append(self, kind: str, payload: dict, idempotency_key: str | None = None) -> dict:
+        with self._lock:
+            return self._append_unlocked(kind, payload, idempotency_key)
+
+    def _append_unlocked(self, kind: str, payload: dict, idempotency_key: str | None = None) -> dict:
         if idempotency_key is not None:
             row = self._db.execute(
                 "SELECT seq, event_id, kind, payload, ts FROM events WHERE idempotency_key=?",
@@ -52,17 +62,19 @@ class EventStore:
         return self._row_to_event(row)
 
     def since(self, cursor_seq: int = 0, group_id: str | None = None) -> list[dict]:
-        rows = self._db.execute(
-            "SELECT seq, event_id, kind, payload, ts FROM events WHERE seq > ? ORDER BY seq",
-            (cursor_seq,),
-        ).fetchall()
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT seq, event_id, kind, payload, ts FROM events WHERE seq > ? ORDER BY seq",
+                (cursor_seq,),
+            ).fetchall()
         events = [self._row_to_event(r) for r in rows]
         if group_id is not None:
             events = [e for e in events if e["payload"].get("group_id") == group_id]
         return events
 
     def count(self) -> int:
-        return self._db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+        with self._lock:
+            return self._db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
 
     @staticmethod
     def _row_to_event(row) -> dict:

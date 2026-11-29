@@ -6,9 +6,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from botteam_kernel.events import EventStore
-from botteam_kernel.groups import GroupService
-from botteam_kernel.server import create_app
+from haneka_team.events import EventStore
+from haneka_team.groups import GroupService
+from haneka_team.server import create_app
 
 
 def test_set_announcement_projects_onto_group(tmp_path):
@@ -44,8 +44,8 @@ def client(tmp_path):
 def _setup(client):
     gid = client.post("/groups", json={"name": "研发群", "mode": "default_single"}).json()["group_id"]
     client.post(f"/groups/{gid}/members", json={"name": "沣锅", "kind": "human"})
-    client.post(f"/groups/{gid}/members", json={"name": "hetu-worker", "kind": "agent"})
-    client.post("/gateway/agents", json={"agent_id": "hetu-worker", "endpoint": "", "capabilities": ["general"], "token": "t"})
+    client.post(f"/groups/{gid}/members", json={"name": "haneka-worker", "kind": "agent"})
+    client.post("/gateway/agents", json={"agent_id": "haneka-worker", "endpoint": "", "capabilities": ["general"], "token": "t"})
     return gid
 
 
@@ -63,17 +63,17 @@ def test_announcement_injected_into_delegation_prompt(client):
     """公告=长期系统提示：委派 prompt 自动注入（无 persona 也生效）."""
     gid = _setup(client)
     client.post(f"/groups/{gid}/announcement", json={"text": "每句话结尾加喵~", "set_by": "沣锅"})
-    client.post(f"/groups/{gid}/messages", json={"sender": "沣锅", "text": "@hetu-worker 汇报进展", "idempotency_key": "k1"})
-    pend = client.get("/gateway/agents/hetu-worker/pending").json()
+    client.post(f"/groups/{gid}/messages", json={"sender": "沣锅", "text": "@haneka-worker 汇报进展", "idempotency_key": "k1"})
+    pend = client.get("/gateway/agents/haneka-worker/pending").json()
     assert len(pend) == 1
     assert "【群公告】每句话结尾加喵~" in pend[0]["prompt"]
-    assert "【本次任务】@hetu-worker 汇报进展" in pend[0]["prompt"]
+    assert "【本次任务】@haneka-worker 汇报进展" in pend[0]["prompt"]
 
 
 def test_counterexample_no_announcement_no_injection(client):
     """反例: 未设置公告时 prompt 不得出现【群公告】段."""
     gid = _setup(client)
-    client.post(f"/groups/{gid}/messages", json={"sender": "沣锅", "text": "@hetu-worker 汇报进展", "idempotency_key": "k2"})
-    pend = client.get("/gateway/agents/hetu-worker/pending").json()
+    client.post(f"/groups/{gid}/messages", json={"sender": "沣锅", "text": "@haneka-worker 汇报进展", "idempotency_key": "k2"})
+    pend = client.get("/gateway/agents/haneka-worker/pending").json()
     assert len(pend) == 1
     assert "【群公告】" not in pend[0]["prompt"]

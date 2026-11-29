@@ -3,8 +3,8 @@ import re
 
 from fastapi.testclient import TestClient
 
-from botteam_kernel.server import create_app
-from botteam_kernel.numbers import NumberService, QQ_RE, GROUP_NO_RE, valid_qq, valid_group_no
+from haneka_team.server import create_app
+from haneka_team.numbers import NumberService, QQ_RE, GROUP_NO_RE, valid_qq, valid_group_no
 
 
 def _client(tmp_path, name="n.db"):
@@ -41,15 +41,15 @@ def test_member_qq_number_global_unique(tmp_path):
     c = _client(tmp_path)
     g1 = c.post("/groups", json={"name": "g1"}).json()["group_id"]
     g2 = c.post("/groups", json={"name": "g2"}).json()["group_id"]
-    c.post(f"/groups/{g1}/members", json={"kind": "agent", "name": "hetu-worker"})
-    c.post(f"/groups/{g2}/members", json={"kind": "agent", "name": "hetu-worker"})
+    c.post(f"/groups/{g1}/members", json={"kind": "agent", "name": "haneka-worker"})
+    c.post(f"/groups/{g2}/members", json={"kind": "agent", "name": "haneka-worker"})
     c.post(f"/groups/{g1}/members", json={"kind": "human", "name": "同事甲"})
     ids = c.get("/ids").json()
-    w = [i for i in ids if i["ref"] == "hetu-worker"]
+    w = [i for i in ids if i["ref"] == "haneka-worker"]
     assert len(w) == 1  # 反例: 同人跨群只一个 QQ 号
     assert re.match(QQ_RE, w[0]["number"])
     # 好友接口带 qq_number
-    c.post("/friends", json={"name": "hetu-worker", "kind": "agent"})
+    c.post("/friends", json={"name": "haneka-worker", "kind": "agent"})
     fr = c.get("/friends").json()
     assert fr[0]["qq_number"] == w[0]["number"]
 

@@ -1,6 +1,6 @@
-"""A2A Gateway — 注册·验签·委派·状态回传·恢复 (§二), 复用 Hetu a2a 插件 bearer-token 模式.
+"""A2A Gateway — 注册·验签·委派·状态回传·恢复 (§二), 复用 Haneka a2a 插件 bearer-token 模式.
 
-三层 ID 映射: Bot-team task_id ↔ Hetu native task_id ↔ A2A task_id/context_id.
+三层 ID 映射: Bot-team task_id ↔ Haneka native task_id ↔ A2A task_id/context_id.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ TERMINAL_STATES = {"completed", "failed", "canceled"}
 
 
 def http_transport(endpoint: str, payload: dict, token: str) -> dict:
-    """生产出站实现（bearer 鉴权，对齐 Hetu a2a client）."""
+    """生产出站实现（bearer 鉴权，对齐 Haneka a2a client）."""
     import httpx
 
     r = httpx.post(endpoint, json=payload, headers={"Authorization": f"Bearer {token}"}, timeout=30)

@@ -1,10 +1,10 @@
 """信用点 + 好友互加 + A2A 授权/点数调度闸门."""
 from fastapi.testclient import TestClient
 
-from botteam_kernel.server import create_app
-from botteam_kernel.events import EventStore
-from botteam_kernel.credits import CreditService
-from botteam_kernel.friends import FriendService
+from haneka_team.server import create_app
+from haneka_team.events import EventStore
+from haneka_team.credits import CreditService
+from haneka_team.friends import FriendService
 
 
 def _client(tmp_path, name="ca.db"):
@@ -13,11 +13,11 @@ def _client(tmp_path, name="ca.db"):
 
 def test_credit_grant_consume_persist(tmp_path):
     c = CreditService(EventStore(str(tmp_path / "cr.db")))
-    c.grant("hetu-worker", 10, "初始额度")
-    assert c.consume("hetu-worker", 3, "任务") is True
-    assert c.balance_of("hetu-worker") == 7
+    c.grant("haneka-worker", 10, "初始额度")
+    assert c.consume("haneka-worker", 3, "任务") is True
+    assert c.balance_of("haneka-worker") == 7
     c2 = CreditService(EventStore(str(tmp_path / "cr.db")))
-    assert c2.balance_of("hetu-worker") == 7  # 事件溯源重启恢复
+    assert c2.balance_of("haneka-worker") == 7  # 事件溯源重启恢复
 
 
 def test_counterexample_insufficient_consume(tmp_path):
@@ -32,18 +32,18 @@ def test_counterexample_insufficient_consume(tmp_path):
 
 
 def test_friend_request_approve_flow(tmp_path):
-    from botteam_kernel.events import EventStore
+    from haneka_team.events import EventStore
     fs = FriendService(EventStore(str(tmp_path / "f.db")))
-    fs.request("hetu-worker", "沣锅")  # bot 主动加人（互加）
-    assert fs.list_requests() == [{"from": "hetu-worker", "to": "沣锅"}]
-    assert not fs.are_friends("hetu-worker", "沣锅")  # 反例: 未同意不是好友
-    fs.approve("hetu-worker", "沣锅")
-    assert fs.are_friends("hetu-worker", "沣锅") and fs.are_friends("沣锅", "hetu-worker")
+    fs.request("haneka-worker", "沣锅")  # bot 主动加人（互加）
+    assert fs.list_requests() == [{"from": "haneka-worker", "to": "沣锅"}]
+    assert not fs.are_friends("haneka-worker", "沣锅")  # 反例: 未同意不是好友
+    fs.approve("haneka-worker", "沣锅")
+    assert fs.are_friends("haneka-worker", "沣锅") and fs.are_friends("沣锅", "haneka-worker")
     assert fs.list_requests() == []
     # 反例三连: 自请、重复、批准不存在
     for bad in (lambda: fs.request("沣锅", "沣锅"),
                 lambda: fs.approve("x", "y"),
-                lambda: fs.request("hetu-worker", "沣锅")):
+                lambda: fs.request("haneka-worker", "沣锅")):
         try:
             bad()
             raise AssertionError("must raise")

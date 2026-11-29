@@ -4,17 +4,17 @@
 记忆为显式写入（API/UI），召回=关键词相关度+新近度。人格=群成员 persona，
 委派时服务端组装 prompt = 人格 + 召回记忆 + 任务（无 persona 无记忆则原样，反例）。
 """
-from botteam_kernel.events import EventStore
-from botteam_kernel.memory import MemoryService
+from haneka_team.events import EventStore
+from haneka_team.memory import MemoryService
 
 
 def test_memory_namespace_isolation(tmp_path):
     """铁律: 记忆按 (群, agent) 隔离，跨 agent/跨群一律不可见（反例对）."""
     ms = MemoryService(EventStore(str(tmp_path / "m.db")))
-    ms.remember("g1", "hetu", "沣锅的狗叫豆豆")
-    assert ms.recall("g1", "hetu", "狗")[0]["text"] == "沣锅的狗叫豆豆"
+    ms.remember("g1", "haneka", "沣锅的狗叫豆豆")
+    assert ms.recall("g1", "haneka", "狗")[0]["text"] == "沣锅的狗叫豆豆"
     assert ms.recall("g1", "worker", "狗") == []  # 反例: 别的 agent 看不到
-    assert ms.recall("g2", "hetu", "狗") == []    # 反例: 别的群看不到
+    assert ms.recall("g2", "haneka", "狗") == []    # 反例: 别的群看不到
 
 
 def test_memory_recall_relevance_and_recency(tmp_path):
@@ -53,24 +53,24 @@ def test_persona_prompt_composition(tmp_path):
     """委派 prompt = 人格 + 召回记忆 + 任务；无设定则原样（反例）."""
     from fastapi.testclient import TestClient
 
-    from botteam_kernel.server import create_app
+    from haneka_team.server import create_app
 
     c = TestClient(create_app(str(tmp_path / "p.db")))
     g = c.post("/groups", json={"name": "g", "mode": "default_single"}).json()["group_id"]
-    m = c.post(f"/groups/{g}/members", json={"kind": "agent", "name": "hetu-worker",
+    m = c.post(f"/groups/{g}/members", json={"kind": "agent", "name": "haneka-worker",
                                              "capabilities": ["general"]}).json()
-    c.post("/gateway/agents", json={"agent_id": "hetu-worker", "endpoint": "",
+    c.post("/gateway/agents", json={"agent_id": "haneka-worker", "endpoint": "",
                                     "capabilities": ["general"], "token": "t"})
     # 反例: 无人格无记忆 → prompt 原样
-    c.post(f"/groups/{g}/messages", json={"sender": "沣锅", "text": "@hetu-worker 查一下天气"})
-    d = c.get("/gateway/agents/hetu-worker/pending").json()
-    assert d[-1]["prompt"] == "@hetu-worker 查一下天气"
+    c.post(f"/groups/{g}/messages", json={"sender": "沣锅", "text": "@haneka-worker 查一下天气"})
+    d = c.get("/gateway/agents/haneka-worker/pending").json()
+    assert d[-1]["prompt"] == "@haneka-worker 查一下天气"
     # 设人格 + 写记忆
     c.post(f"/groups/{g}/members/{m['member_id']}/persona",
            json={"persona": "你是猫娘助手，句尾带喵", "task": "负责日常闲聊"})
-    c.post(f"/groups/{g}/agents/hetu-worker/memory", json={"text": "沣锅的狗叫豆豆"})
-    c.post(f"/groups/{g}/messages", json={"sender": "沣锅", "text": "@hetu-worker 我狗叫什么"})
-    d = c.get("/gateway/agents/hetu-worker/pending").json()
+    c.post(f"/groups/{g}/agents/haneka-worker/memory", json={"text": "沣锅的狗叫豆豆"})
+    c.post(f"/groups/{g}/messages", json={"sender": "沣锅", "text": "@haneka-worker 我狗叫什么"})
+    d = c.get("/gateway/agents/haneka-worker/pending").json()
     p = d[-1]["prompt"]
     assert "你是猫娘助手，句尾带喵" in p
     assert "沣锅的狗叫豆豆" in p
@@ -81,7 +81,7 @@ def test_persona_prompt_composition(tmp_path):
 def test_persona_restart_persistence(tmp_path):
     from fastapi.testclient import TestClient
 
-    from botteam_kernel.server import create_app
+    from haneka_team.server import create_app
 
     db = str(tmp_path / "pp.db")
     c = TestClient(create_app(db))
@@ -96,11 +96,11 @@ def test_persona_restart_persistence(tmp_path):
 def test_memory_http_endpoints(tmp_path):
     from fastapi.testclient import TestClient
 
-    from botteam_kernel.server import create_app
+    from haneka_team.server import create_app
 
     c = TestClient(create_app(str(tmp_path / "mh.db")))
     g = c.post("/groups", json={"name": "g"}).json()["group_id"]
-    m = c.post(f"/groups/{g}/agents/hetu/memory", json={"text": "沣锅喜欢黑色键盘"}).json()
-    assert c.get(f"/groups/{g}/agents/hetu/memory?q=键盘").json()[0]["text"] == "沣锅喜欢黑色键盘"
-    assert c.delete(f"/groups/{g}/agents/hetu/memory/{m['memory_id']}").json()["forgotten"] is True
-    assert c.get(f"/groups/{g}/agents/hetu/memory").json() == []
+    m = c.post(f"/groups/{g}/agents/haneka/memory", json={"text": "沣锅喜欢黑色键盘"}).json()
+    assert c.get(f"/groups/{g}/agents/haneka/memory?q=键盘").json()[0]["text"] == "沣锅喜欢黑色键盘"
+    assert c.delete(f"/groups/{g}/agents/haneka/memory/{m['memory_id']}").json()["forgotten"] is True
+    assert c.get(f"/groups/{g}/agents/haneka/memory").json() == []

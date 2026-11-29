@@ -1,4 +1,4 @@
-"""Entry: BOTTEAM_DB=/path/events.db python -m botteam_kernel [port]."""
+"""Entry: BOTTEAM_DB=/path/events.db python -m haneka_team [port]."""
 import os
 
 import uvicorn

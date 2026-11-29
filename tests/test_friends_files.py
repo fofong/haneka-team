@@ -3,7 +3,7 @@ import base64
 
 from fastapi.testclient import TestClient
 
-from botteam_kernel.server import create_app
+from haneka_team.server import create_app
 
 
 def _client(tmp_path, name="f.db"):
@@ -15,17 +15,17 @@ def _client(tmp_path, name="f.db"):
 def test_friends_crud_and_persistence(tmp_path):
     c = _client(tmp_path)
     assert c.get("/friends").json() == []
-    r = c.post("/friends", json={"name": "hetu-worker", "kind": "agent"})
+    r = c.post("/friends", json={"name": "haneka-worker", "kind": "agent"})
     assert r.status_code == 200
     c.post("/friends", json={"name": "同事甲", "kind": "human"})
     names = [f["name"] for f in c.get("/friends").json()]
-    assert names == ["hetu-worker", "同事甲"]
+    assert names == ["haneka-worker", "同事甲"]
     # 反例: 重复添加 400
-    assert c.post("/friends", json={"name": "hetu-worker", "kind": "agent"}).status_code == 400
+    assert c.post("/friends", json={"name": "haneka-worker", "kind": "agent"}).status_code == 400
     assert c.delete("/friends/同事甲").json()["removed"] is True
-    assert [f["name"] for f in c.get("/friends").json()] == ["hetu-worker"]
+    assert [f["name"] for f in c.get("/friends").json()] == ["haneka-worker"]
     c2 = _client(tmp_path)  # 事件溯源: 重启后好友仍在
-    assert [f["name"] for f in c2.get("/friends").json()] == ["hetu-worker"]
+    assert [f["name"] for f in c2.get("/friends").json()] == ["haneka-worker"]
 
 
 # ---- 文件消息 ----

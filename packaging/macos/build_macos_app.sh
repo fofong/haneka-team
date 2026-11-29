@@ -14,8 +14,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>Haneka Team</string>
   <key>CFBundleDisplayName</key><string>Haneka Team</string>
   <key>CFBundleIdentifier</key><string>dev.hongyun.hanekateam</string>
-  <key>CFBundleVersion</key><string>1.0.0</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1.0.7</string>
+  <key>CFBundleShortVersionString</key><string>1.0.7</string>
   <key>CFBundleExecutable</key><string>HanekaTeam</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>

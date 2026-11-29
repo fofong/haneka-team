@@ -1,7 +1,7 @@
 """群设置 HTTP 层：改名 + 发言模式切换（POST /groups/{gid}/settings）+ 校验反例."""
 from fastapi.testclient import TestClient
 
-from botteam_kernel.server import create_app
+from haneka_team.server import create_app
 
 
 def test_http_settings_rename_and_mode(tmp_path):

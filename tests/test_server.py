@@ -2,7 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from botteam_kernel.server import create_app
+from haneka_team.server import create_app
 
 
 @pytest.fixture()
@@ -13,14 +13,14 @@ def client(tmp_path):
 
 
 def make_group(client, mode="default_single"):
-    r = client.post("/groups", json={"name": "Hetu 研发群", "mode": mode})
+    r = client.post("/groups", json={"name": "Haneka 研发群", "mode": mode})
     assert r.status_code == 200
     return r.json()["group_id"]
 
 
 def test_create_group_and_add_members(client):
     gid = make_group(client)
-    r = client.post(f"/groups/{gid}/members", json={"kind": "agent", "name": "Hetu", "capabilities": ["coding"]})
+    r = client.post(f"/groups/{gid}/members", json={"kind": "agent", "name": "Haneka", "capabilities": ["coding"]})
     assert r.status_code == 200 and r.json()["kind"] == "agent"
 
 
@@ -42,7 +42,7 @@ def test_duplicate_idempotency_key_no_second_message(client):
 def test_at_all_agents_route_decided_single_with_cost(client):
     """@全体Agent → 路由命中者应答 + 显示预计成本（§四）."""
     gid = make_group(client)
-    h = client.post(f"/groups/{gid}/members", json={"kind": "agent", "name": "Hetu", "capabilities": ["coding"]}).json()
+    h = client.post(f"/groups/{gid}/members", json={"kind": "agent", "name": "Haneka", "capabilities": ["coding"]}).json()
     a = client.post(f"/groups/{gid}/members", json={"kind": "agent", "name": "Avatar", "capabilities": ["security"]}).json()
     r = client.post(f"/groups/{gid}/messages", json={"sender": "沣锅", "text": "@全体Agent 实现登录功能"})
     route = r.json()["route"]
@@ -77,11 +77,14 @@ def test_ws_reconnect_no_loss_no_duplicate(client):
 
 
 def test_task_flow_over_http(client):
-    t = client.post("/tasks", json={"group_id": "g1", "assignee": "hetu-1", "title": "写爬虫"}).json()
-    run = client.post(f"/tasks/{t['task_id']}/runs", json={"agent_id": "hetu-1"}).json()
+    t = client.post("/tasks", json={"group_id": "g1", "assignee": "haneka-1", "title": "写爬虫"}).json()
+    run = client.post(f"/tasks/{t['task_id']}/runs", json={"agent_id": "haneka-1"}).json()
     client.post(f"/runs/{run['run_id']}/complete", json={"result": "done"})
-    assert client.get(f"/tasks/{t['task_id']}").json()["status"] == "awaiting_acceptance"
-    client.post(f"/tasks/{t['task_id']}/accept", json={"accepted_by": "沣锅"})
+    task = client.get(f"/tasks/{t['task_id']}").json()
+    assert task["status"] == "awaiting_acceptance"
+    assert client.post(f"/tasks/{t['task_id']}/accept", json={
+        "accepted_by": "沣锅", "run_id": run["run_id"], "delivery_sha256": task["delivery"]["sha256"],
+    }).status_code == 200
     assert client.get(f"/tasks/{t['task_id']}").json()["status"] == "completed"
 
 

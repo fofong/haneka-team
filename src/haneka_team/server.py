@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -20,12 +21,13 @@ from .groups import GroupService
 from .handoff import HandoffService
 from .approvals import ApprovalService
 from .memory import MemoryService
+from .model_settings import ModelSettings, install_model_routes
 from .friends import FriendService
 from .files import FileStore
 from .numbers import NumberService
 from .credits import CreditService
 from .taskboard import TaskBoard, CATEGORIES
-from .tasks import TaskService
+from .tasks import InvalidRunClaim, InvalidTaskTransition, TaskService
 
 
 class GroupIn(BaseModel):
@@ -94,6 +96,7 @@ class TaskIn(BaseModel):
     assignee: str
     title: str
     origin_message_id: str | None = None
+    brief: str | None = Field(default=None, max_length=8192)
 
 
 class RunIn(BaseModel):
@@ -104,8 +107,16 @@ class CompleteIn(BaseModel):
     result: str
 
 
+class FinishClaimIn(BaseModel):
+    claim_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    outcome: Literal["completed", "failed"]
+    result: str | None = Field(default=None, max_length=65536)
+
+
 class AcceptIn(BaseModel):
     accepted_by: str
+    run_id: str | None = None
+    delivery_sha256: str | None = None
 
 
 class AgentIn(BaseModel):
@@ -203,7 +214,14 @@ class MemoryIn(BaseModel):
     kind: str = "fact"
 
 
-def create_app(db_path: str, transport=None, *, specialist_runner=None) -> FastAPI:
+def create_app(db_path: str, transport=None, *, specialist_runner=None, local_only=False,
+               exchange_preview=None, local_task_execution=False, model_settings: ModelSettings | None = None) -> FastAPI:
+    if exchange_preview is not None and not local_only:
+        raise ValueError("Exchange preview requires loopback-only mode")
+    if local_task_execution and not local_only:
+        raise ValueError("Local task execution requires loopback-only mode")
+    if model_settings is not None and not local_only:
+        raise ValueError("Model management requires loopback-only mode")
     store = EventStore(db_path)
     groups = GroupService(store)
     tasks = TaskService(store)
@@ -251,22 +269,65 @@ def create_app(db_path: str, transport=None, *, specialist_runner=None) -> FastA
             return task_text
         parts.append(f"【本次任务】{task_text}")
         return "\n\n".join(parts)
-    app = FastAPI(title="Hetu Bot-team IM & Event Server")
-    from fastapi.middleware.cors import CORSMiddleware
+    app = FastAPI(title="Haneka Team API")
+    if local_only:
+        from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
+    else:
+        from fastapi.middleware.cors import CORSMiddleware
+
+        app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     app.state.store, app.state.groups, app.state.tasks = store, groups, tasks
     app.state.authz = authz
+    if model_settings is not None:
+        install_model_routes(app, model_settings)
     if specialist_runner is not None:
         from .specialists import install_routes
 
         install_routes(app, groups, numbers, store, specialist_runner)
 
     _client_html = Path(__file__).parent / "webclient" / "index.html"
+    local_page = None
+    if local_only:
+        template = _client_html.read_text(encoding="utf-8")
+        origin_line = next((line for line in template.splitlines() if line.startswith("const API = ")), None)
+        if origin_line is None:
+            raise RuntimeError("Haneka Team client is missing its API origin declaration")
+        local_page = template.replace(origin_line, "const API = location.origin;", 1)
+        if model_settings is not None:
+            local_page = local_page.replace("<body>", '<body data-model-settings="1">', 1)
+        if local_task_execution:
+            local_page = local_page.replace("<body", "<body data-local-task-execution", 1)
+        if exchange_preview is not None:
+            from .exchange_projection import ExchangeUnavailable
+
+            local_page = local_page.replace("<!-- exchange-preview -->",
+                                            '<p><a href="/exchange/preview">任务交易 · 本机验收</a></p>', 1)
+
+            @app.get("/exchange/preview", include_in_schema=False)
+            def get_exchange_preview():
+                from html import escape
+
+                labels = {"PUBLISHED": "待接单", "CLAIMED": "已接单", "IN_PROGRESS": "执行中",
+                          "SUBMITTED": "已交付 · 待验收", "SETTLED": "Exchange 已结算", "REFUNDED": "已退款"}
+                rows = []
+                for alias in exchange_preview.aliases:
+                    try:
+                        state = labels[exchange_preview.get(alias)["status"]]
+                    except ExchangeUnavailable:
+                        state = "暂不可查"
+                    rows.append(f"<li><b>{escape(alias)}</b>：{state}</li>")
+                return HTMLResponse(
+                    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>任务交易 · Haneka Team</title>'
+                    '<main><h1>任务交易 · 本机验收</h1><p>状态来自独立 Task Exchange。此页只读，不是群任务或旧试点账本。</p>'
+                    '<ul>' + "".join(rows) + '</ul><p><a href="/exchange/preview">刷新状态</a> · <a href="/">返回 Team</a></p></main></html>',
+                    headers={"Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"},
+                )
 
     @app.get("/", include_in_schema=False)
     def index():
-        return HTMLResponse(_client_html.read_text(encoding="utf-8"))
+        return HTMLResponse(local_page if local_page is not None else _client_html.read_text(encoding="utf-8"))
 
     @app.get("/logo.jpg", include_in_schema=False)
     def logo():
@@ -427,33 +488,81 @@ def create_app(db_path: str, transport=None, *, specialist_runner=None) -> FastA
                                          group_id=gid)
         return {**msg, "route": route}
 
+    def group_events_since(gid: str, cursor: int) -> list[dict]:
+        events = store.since(cursor, group_id=gid)
+        for event in events:
+            if event["kind"] == "run.started":
+                event["payload"].pop("claim_digest", None)
+        return events
+
     @app.get("/groups/{gid}/events")
     def events(gid: str, since: int = 0):
-        return store.since(since, group_id=gid)
+        return group_events_since(gid, since)
 
     @app.post("/tasks")
     def create_task(body: TaskIn):
-        return tasks.create_task(body.group_id, body.origin_message_id, body.assignee, body.title)
+        if body.brief is not None:
+            if not local_task_execution:
+                raise HTTPException(403, "本机执行试点未开启")
+            if not body.brief.strip():
+                raise HTTPException(422, "执行说明不能为空")
+            if not assigned_agent(body.group_id, body.assignee):
+                raise HTTPException(403, "执行角色必须是当前群的 Agent 成员")
+        return tasks.create_task(body.group_id, body.origin_message_id, body.assignee, body.title, brief=body.brief)
+
+    def assigned_agent(group_id: str, name: str) -> bool:
+        matching = [m for m in groups.members(group_id) if m["name"] == name]
+        return len(matching) == 1 and matching[0]["kind"] == "agent"
 
     @app.get("/groups/{gid}/tasks")
     def list_group_tasks(gid: str):
         return tasks.group_tasks(gid)
 
+    def task_action(action, *args):
+        try:
+            return action(*args)
+        except KeyError:
+            raise HTTPException(404, "任务或执行记录不存在") from None
+        except InvalidTaskTransition as exc:
+            raise HTTPException(409, str(exc)) from None
+        except InvalidRunClaim as exc:
+            raise HTTPException(403, str(exc)) from None
+
     @app.get("/tasks/{task_id}")
     def get_task(task_id: str):
-        return tasks.get_task(task_id)
+        return task_action(tasks.get_task, task_id)
 
     @app.post("/tasks/{task_id}/runs")
     def start_run(task_id: str, body: RunIn):
-        return tasks.start_run(task_id, body.agent_id)
+        return task_action(tasks.start_run, task_id, body.agent_id)
 
     @app.post("/runs/{run_id}/complete")
     def complete_run(run_id: str, body: CompleteIn):
-        return tasks.complete_run(run_id, body.result)
+        return task_action(tasks.complete_run, run_id, body.result)
 
     @app.post("/tasks/{task_id}/accept")
     def accept_task(task_id: str, body: AcceptIn):
-        return tasks.accept_task(task_id, body.accepted_by)
+        return task_action(tasks.accept_task, task_id, body.accepted_by, body.run_id, body.delivery_sha256)
+
+    if local_task_execution:
+        def require_worker(request: Request) -> None:
+            if "origin" in request.headers or "sec-fetch-site" in request.headers:
+                raise HTTPException(403, "此接口只供本机命令行 Worker 使用")
+
+        @app.post("/local/task-execution/tasks/{task_id}/claim")
+        def claim_task_run(task_id: str, body: RunIn, request: Request):
+            require_worker(request)
+            task = task_action(tasks.get_task, task_id)
+            if body.agent_id != task["assignee"] or not assigned_agent(task["group_id"], body.agent_id):
+                raise HTTPException(403, "只有任务指定且在群的 Agent 可以认领")
+            claimed = task_action(tasks.claim_run, task_id, body.agent_id)
+            return JSONResponse(claimed, headers={"Cache-Control": "no-store"})
+
+        @app.post("/local/task-execution/runs/{run_id}/finish")
+        def finish_task_run(run_id: str, body: FinishClaimIn, request: Request):
+            require_worker(request)
+            task = task_action(tasks.finish_claimed_run, run_id, body.claim_token, body.outcome, body.result)
+            return {"task_id": task["task_id"], "run_id": run_id, "status": task["status"]}
 
     # ---- A2A Gateway endpoints ----
     @app.post("/gateway/agents")
@@ -719,15 +828,17 @@ def create_app(db_path: str, transport=None, *, specialist_runner=None) -> FastA
     async def ws_events(websocket: WebSocket, gid: str, last_seq: int = 0):
         await websocket.accept()
         cursor = last_seq
-        for e in store.since(cursor, group_id=gid):
-            await websocket.send_json(e)
-            cursor = e["seq"]
         try:
             while True:
-                await asyncio.sleep(0.05)
-                for e in store.since(cursor, group_id=gid):
+                for e in group_events_since(gid, cursor):
                     await websocket.send_json(e)
                     cursor = e["seq"]
+                try:
+                    frame = await asyncio.wait_for(websocket.receive(), timeout=0.05)
+                    if frame["type"] == "websocket.disconnect":
+                        return
+                except TimeoutError:
+                    pass
         except WebSocketDisconnect:
             return
 

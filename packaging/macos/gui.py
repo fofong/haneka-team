@@ -2,7 +2,7 @@
 import os
 import webview
 
-URL = os.environ.get("HETU_TEAM_URL", "http://10.66.10.2:8877/")
+URL = os.environ.get("HANEKA_TEAM_URL", "http://10.66.10.2:8877/")
 
 def main():
     win = webview.create_window(
