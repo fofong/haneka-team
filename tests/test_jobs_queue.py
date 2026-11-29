@@ -41,6 +41,17 @@ def test_claim_empty_returns_none(queue):
     assert queue.claim("w", lease_seconds=5) is None
 
 
+def test_claim_filters_job_kind(queue):
+    queue.enqueue("chat.group_reply", {"message_id": "m1"})
+    queue.enqueue("task.collaborative", {"task_id": "t1"})
+
+    task = queue.claim("task-worker", kind="task.collaborative")
+    reply = queue.claim("reply-worker", kind="chat.group_reply")
+
+    assert task["kind"] == "task.collaborative"
+    assert reply["kind"] == "chat.group_reply"
+
+
 def test_lease_expiry_allows_reclaim_with_fencing_bump(queue):
     job = queue.enqueue("slow", {})
     first = queue.claim("w1", lease_seconds=0.05)

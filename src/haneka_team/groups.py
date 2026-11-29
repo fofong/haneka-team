@@ -24,6 +24,27 @@ class GroupService:
         self._project_new()
         return group
 
+    def create_direct_group(self, owner: str, role: dict) -> dict:
+        role_id = role["role_id"]
+        group_id = uuid.uuid5(uuid.NAMESPACE_URL, f"haneka-team:agent-dm:{owner}:{role_id}").hex
+        group = {
+            "group_id": group_id,
+            "name": f"与{role['name']}的私聊",
+            "mode": "free_discussion",
+            "conversation_type": "direct",
+            "direct_owner": owner,
+            "direct_role_id": role_id,
+        }
+        existing = self._groups.get(group_id)
+        if existing is not None:
+            if existing.get("name") != group["name"]:
+                return self.update_settings(group_id, name=group["name"])
+            return existing
+        event = self.store.append_idempotent(
+            "group.created", group, idempotency_key=f"agent-dm:{owner}:{role_id}")
+        self._project_new()
+        return event["payload"]
+
     def update_settings(self, group_id: str, name: str | None = None, mode: str | None = None) -> dict:
         from .arbitration import MODES
         if mode is not None and mode not in MODES:
@@ -41,7 +62,8 @@ class GroupService:
 
     # ---- Member ----
     def add_member(self, group_id: str, kind: str, name: str, capabilities: list[str] | None = None,
-                   response_mode: str = "mention_only", keywords: list[str] | None = None) -> dict:
+                   response_mode: str = "mention_only", keywords: list[str] | None = None,
+                   role_id: str | None = None, persona: str = "", task: str = "") -> dict:
         member = {
             "group_id": group_id,
             "member_id": uuid.uuid4().hex,
@@ -52,6 +74,8 @@ class GroupService:
             "response_mode": response_mode,  # 被动响应三档: mention_only/keyword/full（QQ 群机器人范式）
             "keywords": keywords or [],
         }
+        if role_id:
+            member.update({"role_id": role_id, "persona": persona, "task": task})
         self.store.append("member.joined", member, idempotency_key=f"member-{member['member_id']}")
         self._project_new()
         return member
@@ -76,6 +100,19 @@ class GroupService:
                           idempotency_key=f"left-{member_id}-{uuid.uuid4().hex}")
         self._project_new()
         return True
+
+    def bind_role(self, group_id: str, member_id: str, role: dict) -> dict | None:
+        member = next((m for m in self._members.get(group_id, [])
+                       if m["member_id"] == member_id and m["kind"] == "agent"), None)
+        if member is None:
+            return None
+        patch = {"group_id": group_id, "member_id": member_id, "role_id": role["role_id"],
+                 "name": role["name"], "capabilities": role.get("capabilities", []),
+                 "persona": role.get("persona", ""), "task": role.get("duty", "")}
+        self.store.append("member.role_bound", patch,
+                          idempotency_key=f"member-role-{member_id}-{uuid.uuid4().hex}")
+        self._project_new()
+        return self.member(member_id)
 
     # ---- Persona（群成员人格/任务设定）----
     def set_persona(self, group_id: str, member_id: str, persona: str, task: str = "") -> dict | None:
@@ -264,6 +301,11 @@ class GroupService:
                 if m["member_id"] == p["member_id"]:
                     m["persona"] = p["persona"]
                     m["task"] = p["task"]
+        elif e["kind"] == "member.role_bound":
+            for m in self._members.get(p["group_id"], []):
+                if m["member_id"] == p["member_id"]:
+                    m.update({key: value for key, value in p.items()
+                              if key not in ("group_id", "member_id")})
         elif e["kind"] == "member.response_mode_set":
             for m in self._members.get(p["group_id"], []):
                 if m["member_id"] == p["member_id"]:

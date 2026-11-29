@@ -24,6 +24,7 @@ class JobError(Exception):
 class JobQueue:
     def __init__(self, path: str, busy_timeout: int = 5000):
         self._db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+        self._lock = threading.RLock()
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute(f"PRAGMA busy_timeout={busy_timeout}")
         self._db.execute("PRAGMA wal_autocheckpoint=1000")
@@ -47,28 +48,31 @@ class JobQueue:
                )"""
         )
         self._db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_claim ON jobs(status, created_ts)")
-        self._lock = threading.Lock()
 
     # ---------- 入队 ----------
 
     def enqueue(self, kind: str, payload: dict, idempotency_key: str | None = None,
                 max_attempts: int = 3) -> dict:
         job_id = uuid.uuid4().hex
-        try:
-            self._db.execute(
-                "INSERT INTO jobs (job_id, kind, payload, status, idempotency_key, max_attempts) "
-                "VALUES (?,?,?,'pending',?,?)",
-                (job_id, kind, json.dumps(payload, ensure_ascii=False), idempotency_key, max_attempts),
-            )
-        except sqlite3.IntegrityError:
-            # 幂等键冲突：回读原回执（幂等成功，不报错）
-            pass
-        return self.get_by_key(idempotency_key) if idempotency_key else self.get(job_id)
+        with self._lock:
+            try:
+                self._db.execute(
+                    "INSERT INTO jobs (job_id, kind, payload, status, idempotency_key, max_attempts) "
+                    "VALUES (?,?,?,'pending',?,?)",
+                    (job_id, kind, json.dumps(payload, ensure_ascii=False), idempotency_key, max_attempts),
+                )
+            except sqlite3.IntegrityError:
+                # 幂等键冲突：回读原回执（幂等成功，不报错）
+                pass
+            return self.get_by_key(idempotency_key) if idempotency_key else self.get(job_id)
 
     # ---------- 认领 ----------
 
-    def claim(self, worker: str, lease_seconds: float = 60.0) -> dict | None:
+    def claim(self, worker: str, lease_seconds: float = 60.0,
+              kind: str | None = None) -> dict | None:
         now = time.time()
+        kind_filter = " AND kind=?" if kind is not None else ""
+        kind_params = (kind,) if kind is not None else ()
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
@@ -76,12 +80,13 @@ class JobQueue:
                 self._db.execute(
                     "UPDATE jobs SET status = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'pending' END, "
                     "lease_owner=NULL, lease_expires_at=NULL, updated_ts=? "
-                    "WHERE status='running' AND lease_expires_at <= ?",
-                    (now, now),
+                    "WHERE status='running' AND lease_expires_at <= ?" + kind_filter,
+                    (now, now, *kind_params),
                 )
                 row = self._db.execute(
                     "SELECT job_id, fencing_token FROM jobs WHERE status='pending' "
-                    "ORDER BY created_ts, job_id LIMIT 1"
+                    + kind_filter + " ORDER BY created_ts, job_id LIMIT 1",
+                    kind_params,
                 ).fetchone()
                 if row is None:
                     self._db.execute("COMMIT")
@@ -114,62 +119,69 @@ class JobQueue:
     # ---------- 回执 ----------
 
     def complete(self, job_id: str, worker: str, fencing_token: int, result: dict | None = None) -> dict:
-        job = self._require_current_lease(job_id, worker, fencing_token, allow_done=True)
-        if job["status"] == "done":
-            return job  # 同 token 重放：返回原回执（R6 幂等）
-        self._db.execute(
-            "UPDATE jobs SET status='done', result=?, lease_owner=NULL, lease_expires_at=NULL, updated_ts=? "
-            "WHERE job_id=?",
-            (json.dumps(result, ensure_ascii=False) if result is not None else None, time.time(), job_id),
-        )
-        return self.get(job_id)
+        with self._lock:
+            job = self._require_current_lease(job_id, worker, fencing_token, allow_done=True)
+            if job["status"] == "done":
+                return job  # 同 token 重放：返回原回执（R6 幂等）
+            self._db.execute(
+                "UPDATE jobs SET status='done', result=?, lease_owner=NULL, lease_expires_at=NULL, updated_ts=? "
+                "WHERE job_id=?",
+                (json.dumps(result, ensure_ascii=False) if result is not None else None, time.time(), job_id),
+            )
+            return self.get(job_id)
 
     def fail(self, job_id: str, worker: str, fencing_token: int, error: str) -> dict:
-        self._require_current_lease(job_id, worker, fencing_token)
-        job = self.get(job_id)
-        status = "dead" if job["attempts"] >= job["max_attempts"] else "pending"
-        self._db.execute(
-            "UPDATE jobs SET status=?, last_error=?, lease_owner=NULL, lease_expires_at=NULL, updated_ts=? "
-            "WHERE job_id=?",
-            (status, error, time.time(), job_id),
-        )
-        return self.get(job_id)
+        with self._lock:
+            self._require_current_lease(job_id, worker, fencing_token)
+            job = self.get(job_id)
+            status = "dead" if job["attempts"] >= job["max_attempts"] else "pending"
+            self._db.execute(
+                "UPDATE jobs SET status=?, last_error=?, lease_owner=NULL, lease_expires_at=NULL, updated_ts=? "
+                "WHERE job_id=?",
+                (status, error, time.time(), job_id),
+            )
+            return self.get(job_id)
 
     def requeue(self, job_id: str) -> dict:
-        job = self.get(job_id)
-        if job["status"] != "dead":
-            raise JobError(f"requeue only allowed from dead, got {job['status']}")
-        self._db.execute(
-            "UPDATE jobs SET status='pending', attempts=0, last_error=NULL, "
-            "lease_owner=NULL, lease_expires_at=NULL, updated_ts=? WHERE job_id=?",
-            (time.time(), job_id),
-        )
-        return self.get(job_id)
+        with self._lock:
+            job = self.get(job_id)
+            if job["status"] != "dead":
+                raise JobError(f"requeue only allowed from dead, got {job['status']}")
+            self._db.execute(
+                "UPDATE jobs SET status='pending', attempts=0, last_error=NULL, "
+                "lease_owner=NULL, lease_expires_at=NULL, updated_ts=? WHERE job_id=?",
+                (time.time(), job_id),
+            )
+            return self.get(job_id)
 
     # ---------- 读取 ----------
 
     def get(self, job_id: str) -> dict:
-        row = self._db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
-        if row is None:
-            raise JobError(f"job not found: {job_id}")
-        return self._row_to_job(row)
+        with self._lock:
+            row = self._db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            if row is None:
+                raise JobError(f"job not found: {job_id}")
+            return self._row_to_job(row)
 
     def get_by_key(self, idempotency_key: str) -> dict:
-        row = self._db.execute("SELECT * FROM jobs WHERE idempotency_key=?", (idempotency_key,)).fetchone()
-        if row is None:
-            raise JobError(f"job not found for key: {idempotency_key}")
-        return self._row_to_job(row)
+        with self._lock:
+            row = self._db.execute("SELECT * FROM jobs WHERE idempotency_key=?", (idempotency_key,)).fetchone()
+            if row is None:
+                raise JobError(f"job not found for key: {idempotency_key}")
+            return self._row_to_job(row)
 
     def dead_letters(self) -> list[dict]:
-        rows = self._db.execute(
-            "SELECT * FROM jobs WHERE status='dead' ORDER BY updated_ts"
-        ).fetchall()
-        return [self._row_to_job(r) for r in rows]
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM jobs WHERE status='dead' ORDER BY updated_ts"
+            ).fetchall()
+            return [self._row_to_job(r) for r in rows]
 
     def stats(self) -> dict:
-        rows = self._db.execute("SELECT status, COUNT(*) FROM jobs GROUP BY status").fetchall()
-        counts = dict(rows)
-        return {s: counts.get(s, 0) for s in ("pending", "running", "done", "dead")}
+        with self._lock:
+            rows = self._db.execute("SELECT status, COUNT(*) FROM jobs GROUP BY status").fetchall()
+            counts = dict(rows)
+            return {s: counts.get(s, 0) for s in ("pending", "running", "done", "dead")}
 
     # ---------- 内部 ----------
 

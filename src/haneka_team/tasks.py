@@ -47,10 +47,12 @@ class TaskService:
             return [dict(t) for t in self._tasks.values() if t["group_id"] == group_id]
 
     def create_task(self, group_id: str, origin_message_id: str | None, assignee: str, title: str,
-                    *, brief: str | None = None) -> dict:
+                    *, brief: str | None = None, idempotency_key: str | None = None) -> dict:
+        task_id = (uuid.uuid5(uuid.NAMESPACE_URL, idempotency_key).hex
+                   if idempotency_key else uuid.uuid4().hex)
         task = {
             "group_id": group_id,
-            "task_id": uuid.uuid4().hex,
+            "task_id": task_id,
             "origin_message_id": origin_message_id,
             "assignee": assignee,
             "title": title,
@@ -58,9 +60,12 @@ class TaskService:
         }
         if brief is not None:
             task["brief"] = brief
-        self.store.append("task.created", task, idempotency_key=f"task-{task['task_id']}-created")
+        if idempotency_key:
+            event = self.store.append_idempotent("task.created", task, idempotency_key)
+        else:
+            event = self.store.append("task.created", task, idempotency_key=f"task-{task['task_id']}-created")
         self._project_new()
-        return task
+        return dict(self._tasks[event["payload"]["task_id"]])
 
     def start_run(self, task_id: str, agent_id: str) -> dict:
         return self._start_run(task_id, agent_id)

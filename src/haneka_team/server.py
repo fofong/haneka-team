@@ -6,7 +6,9 @@ WS 语义：客户端带 last_seq 连接 → 先补发 since(last_seq) 再实时
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Event
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -23,6 +25,8 @@ from .approvals import ApprovalService
 from .memory import MemoryService
 from .model_settings import ModelSettings, install_model_routes
 from .friends import FriendService
+from .agent_roles import AgentRoleService
+from .jobs import JobQueue
 from .files import FileStore
 from .numbers import NumberService
 from .credits import CreditService
@@ -215,13 +219,16 @@ class MemoryIn(BaseModel):
 
 
 def create_app(db_path: str, transport=None, *, specialist_runner=None, local_only=False,
-               exchange_preview=None, local_task_execution=False, model_settings: ModelSettings | None = None) -> FastAPI:
+               exchange_preview=None, local_task_execution=False, model_settings: ModelSettings | None = None,
+               login_secret: str | None = None, group_reply=None) -> FastAPI:
     if exchange_preview is not None and not local_only:
         raise ValueError("Exchange preview requires loopback-only mode")
     if local_task_execution and not local_only:
         raise ValueError("Local task execution requires loopback-only mode")
     if model_settings is not None and not local_only:
         raise ValueError("Model management requires loopback-only mode")
+    if group_reply is not None and not local_only:
+        raise ValueError("Group text replies require loopback-only mode")
     store = EventStore(db_path)
     groups = GroupService(store)
     tasks = TaskService(store)
@@ -231,11 +238,13 @@ def create_app(db_path: str, transport=None, *, specialist_runner=None, local_on
     handoffs = HandoffService(store)
     approvals = ApprovalService(store)
     memories = MemoryService(store)
+    agent_roles = AgentRoleService(store)
     friends = FriendService(store)
     files = FileStore(Path(db_path).parent / "files")
     numbers = NumberService(store)
     credits = CreditService(store)
     taskboard = TaskBoard(store, credits)
+    jobs = JobQueue(db_path) if local_only and group_reply is not None else None
 
     def _backfill_numbers():
         """存量群/成员补齐数字号（幂等，重启不重发）."""
@@ -269,7 +278,19 @@ def create_app(db_path: str, transport=None, *, specialist_runner=None, local_on
             return task_text
         parts.append(f"【本次任务】{task_text}")
         return "\n\n".join(parts)
-    app = FastAPI(title="Haneka Team API")
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        stop_worker = Event()
+        worker = getattr(application.state, "reply_worker_loop", None)
+        task = asyncio.create_task(worker(stop_worker)) if worker is not None else None
+        try:
+            yield
+        finally:
+            if task is not None:
+                stop_worker.set()
+                await task
+
+    app = FastAPI(title="Haneka Team API", lifespan=lifespan)
     if local_only:
         from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -279,7 +300,15 @@ def create_app(db_path: str, transport=None, *, specialist_runner=None, local_on
 
         app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     app.state.store, app.state.groups, app.state.tasks = store, groups, tasks
+    app.state.jobs = jobs
+    app.state.agent_roles, app.state.memories = agent_roles, memories
     app.state.authz = authz
+    from .v1api import install_v1
+    install_v1(app, store, groups, numbers, friends, credits,
+               tasks, approvals, **{"login_secret": login_secret}, data_dir=Path(db_path).parent,
+               local_task_execution=local_task_execution, group_reply=group_reply,
+               agent_roles=agent_roles, memories=memories, local_agent_roles=local_only,
+               jobs=jobs)
     if model_settings is not None:
         install_model_routes(app, model_settings)
     if specialist_runner is not None:

@@ -199,6 +199,19 @@ def install_model_routes(app: FastAPI, settings: ModelSettings) -> None:
         except (OSError, ValueError, RecursionError):
             raise HTTPException(409, "本机模型配置不可读；未改用其他服务") from None
 
+    @app.get(prefix + "/server/status")
+    def shared_model_status(request: Request):
+        guard(request)
+        try:
+            profile = settings.read()["server"]
+        except (OSError, ValueError, RecursionError):
+            raise HTTPException(409, "本机模型配置不可读；未改用其他服务") from None
+        if profile is None:
+            return reply({"state": "unconfigured", "profile": None})
+        with httpx.Client(timeout=5, trust_env=False, follow_redirects=False) as client:
+            state = check_profile(client, parse_endpoint("server", profile))
+        return reply({"state": state, "profile": profile})
+
     @app.put(prefix + "/{kind}")
     def save_profile(kind: str, body: ProfileIn, request: Request):
         guard(request, write=True)

@@ -11,6 +11,10 @@ import threading
 import uuid
 
 
+class IdempotencyConflict(ValueError):
+    """An idempotency key was reused for a different event payload."""
+
+
 class EventStore:
     def __init__(self, path: str):
         self._db = sqlite3.connect(path, check_same_thread=False)
@@ -31,6 +35,20 @@ class EventStore:
 
     def append(self, kind: str, payload: dict, idempotency_key: str | None = None) -> dict:
         with self._lock:
+            return self._append_unlocked(kind, payload, idempotency_key)
+
+    def append_idempotent(self, kind: str, payload: dict, idempotency_key: str) -> dict:
+        """Append once, returning the original event only when its payload matches."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT seq, event_id, kind, payload, ts FROM events WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+            if row:
+                event = self._row_to_event(row)
+                if event["kind"] != kind or event["payload"] != payload:
+                    raise IdempotencyConflict("idempotency key payload mismatch")
+                return event
             return self._append_unlocked(kind, payload, idempotency_key)
 
     def _append_unlocked(self, kind: str, payload: dict, idempotency_key: str | None = None) -> dict:
@@ -71,6 +89,20 @@ class EventStore:
         if group_id is not None:
             events = [e for e in events if e["payload"].get("group_id") == group_id]
         return events
+
+    def high_water(self) -> int:
+        """当前最大 seq（§7.3 高水位 H）。空库为 0。"""
+        with self._lock:
+            return self._db.execute("SELECT MAX(seq) FROM events").fetchone()[0] or 0
+
+    def find_by_idempotency_key(self, key: str) -> dict | None:
+        """Return the event for an idempotency key without exposing the connection."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT seq, event_id, kind, payload, ts FROM events WHERE idempotency_key=?",
+                (key,),
+            ).fetchone()
+        return self._row_to_event(row) if row else None
 
     def count(self) -> int:
         with self._lock:
