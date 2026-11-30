@@ -36,7 +36,10 @@ def test_agent_role_crud_keeps_owner_private_and_persists(tmp_path):
     role = _role(client, headers, "方案助手")
     role_id = role["role_id"]
     assert "owner" not in role
-    assert client.get("/v1/agent-roles", headers=headers).json() == [role]
+    listed = client.get("/v1/agent-roles", headers=headers).json()
+    assert len(listed) == 1
+    assert {key: value for key, value in listed[0].items() if key != "qq_number"} == role
+    assert listed[0]["qq_number"].isdigit() and len(listed[0]["qq_number"]) == 10
 
     updated = client.put(f"/v1/agent-roles/{role_id}", headers=headers, json={
         "name": "资深方案助手", "persona": "谨慎的规划师",

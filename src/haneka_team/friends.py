@@ -16,6 +16,7 @@ class FriendService:
         self._friends: list[dict] = []      # 主账号视角列表（客户端兼容）
         self._edges: set[frozenset] = set()
         self._requests: list[dict] = []
+        self._remarks: dict[tuple[str, str], str] = {}  # (owner, friend) -> 备注名（各记各的）
         self._cursor = 0
         self._project_new()
 
@@ -66,6 +67,38 @@ class FriendService:
     def are_friends(self, a: str, b: str) -> bool:
         return a != b and frozenset((a, b)) in self._edges
 
+    def list_for(self, name: str) -> list[dict]:
+        """任意用户的视角好友列表（无向边投影；好友边只存在于人类之间）。"""
+        return [{"name": other, "kind": "human", "remark": self._remarks.get((name, other), "")}
+                for edge in sorted(self._edges, key=lambda e: tuple(sorted(e)))
+                for other in ([x for x in edge if x != name]) if name in edge]
+
+    def remark_of(self, owner: str, friend: str) -> str:
+        return self._remarks.get((owner, friend), "")
+
+    def set_remark(self, owner: str, friend: str, remark: str) -> str:
+        """备注名按查看者各记各的（QQ 语义）；空串=清除。"""
+        self.store.append("friend.remarked", {"owner": owner, "friend": friend, "remark": remark})
+        self._project_new()
+        return remark
+
+    def remove_edge(self, a: str, b: str) -> bool:
+        """解除好友：无向边双向同时解除，备注与挂起请求一并清理；历史消息不删。"""
+        if frozenset((a, b)) not in self._edges:
+            return False
+        self.store.append("friend.edge_removed", {"a": a, "b": b})
+        self._project_new()
+        return True
+
+    def incoming_for(self, name: str) -> list[dict]:
+        return [dict(r) for r in self._requests if r["to"] == name]
+
+    def outgoing_for(self, name: str) -> list[dict]:
+        return [dict(r) for r in self._requests if r["from"] == name]
+
+    def has_pending(self, frm: str, to: str) -> bool:
+        return any(r["from"] == frm and r["to"] == to for r in self._requests)
+
     def list_requests(self) -> list[dict]:
         return list(self._requests)
 
@@ -92,5 +125,17 @@ class FriendService:
                         self._friends.append({"name": other, "kind": "human"})
             elif e["kind"] == "friend.declined":
                 self._requests = [r for r in self._requests if not (r["from"] == p["from"] and r["to"] == p["to"])]
+            elif e["kind"] == "friend.remarked":
+                key = (p["owner"], p["friend"])
+                if p.get("remark"):
+                    self._remarks[key] = p["remark"]
+                else:
+                    self._remarks.pop(key, None)
+            elif e["kind"] == "friend.edge_removed":
+                self._edges.discard(frozenset((p["a"], p["b"])))
+                self._remarks.pop((p["a"], p["b"]), None)
+                self._remarks.pop((p["b"], p["a"]), None)
+                self._requests = [r for r in self._requests
+                                  if {r["from"], r["to"]} != {p["a"], p["b"]}]
         if events:
             self._cursor = events[-1]["seq"]

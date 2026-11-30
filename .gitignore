@@ -8,3 +8,5 @@ __pycache__/
 *.db
 run-state/
 releases/
+qq-clones-preview/
+dist/

@@ -14,6 +14,8 @@ class GroupService:
         self._members: dict[str, list[dict]] = {}
         self._messages: dict[str, dict] = {}
         self._group_seq: dict[str, int] = {}
+        self._read_marks: dict[tuple[str, str], int] = {}  # (group_id, reader) -> 已读群头水位
+        self._member_prefs: dict[tuple[str, str], dict] = {}  # (group_id, member) -> {pinned, muted}
         self._cursor = 0
         self._project_new()
 
@@ -44,6 +46,26 @@ class GroupService:
             "group.created", group, idempotency_key=f"agent-dm:{owner}:{role_id}")
         self._project_new()
         return event["payload"]
+
+    def create_human_direct_group(self, a: str, b: str) -> dict:
+        """人类↔人类私聊：按无序对生成稳定群号，幂等（QQ 语义：一人一个私聊窗口）。"""
+        pair = sorted([a, b])
+        group_id = uuid.uuid5(uuid.NAMESPACE_URL,
+                              f"haneka-team:human-dm:{pair[0]}:{pair[1]}").hex
+        existing = self._groups.get(group_id)
+        if existing is not None:
+            return existing
+        group = {
+            "group_id": group_id,
+            "name": f"{a}与{b}的私聊",
+            "mode": "free_discussion",
+            "conversation_type": "direct",
+            "direct_humans": pair,
+        }
+        self.store.append_idempotent("group.created", group,
+                                     idempotency_key=f"human-dm:{group_id}")
+        self._project_new()
+        return self._groups[group_id]
 
     def update_settings(self, group_id: str, name: str | None = None, mode: str | None = None) -> dict:
         from .arbitration import MODES
@@ -78,6 +100,8 @@ class GroupService:
             member.update({"role_id": role_id, "persona": persona, "task": task})
         self.store.append("member.joined", member, idempotency_key=f"member-{member['member_id']}")
         self._project_new()
+        # QQ 语义：新成员对入群前的历史消息没有红点，水位直接推到当前群头。
+        self.mark_read(group_id, name)
         return member
 
     def set_response_mode(self, group_id: str, member_id: str, mode: str,
@@ -235,6 +259,41 @@ class GroupService:
     def group_message_count(self, group_id: str) -> int:
         return self._group_seq.get(group_id, 0)
 
+    def mark_read(self, group_id: str, reader: str, seq: int | None = None) -> int:
+        """把 reader 的已读水位推到 seq（缺省=群头，超过群头钳制到群头；只增不减）。"""
+        head = self._group_seq.get(group_id, 0)
+        target = head if seq is None else min(max(0, seq), head)
+        key = (group_id, reader)
+        current = self._read_marks.get(key, 0)
+        if target <= current:
+            return current
+        self.store.append("message.read", {"group_id": group_id, "reader": reader, "seq": target})
+        self._project_new()
+        return target
+
+    def unread_count(self, group_id: str, name: str) -> int:
+        """未读 = 水位之后、非本人发出、且未被撤回的消息条数。"""
+        watermark = self._read_marks.get((group_id, name), 0)
+        return sum(1 for m in self._messages.values()
+                   if m["group_id"] == group_id and m["group_seq"] > watermark
+                   and m["sender"] != name and not m.get("recalled"))
+
+    def member_prefs(self, group_id: str, name: str) -> dict:
+        prefs = self._member_prefs.get((group_id, name), {})
+        return {"pinned": bool(prefs.get("pinned")), "muted": bool(prefs.get("muted"))}
+
+    def set_member_prefs(self, group_id: str, name: str, *, pinned: bool | None = None,
+                         muted: bool | None = None) -> dict:
+        """per-user 会话偏好（置顶/免打扰）：与当前值相同则不产生事件（幂等防事件膨胀）。"""
+        current = self.member_prefs(group_id, name)
+        target = {"pinned": current["pinned"] if pinned is None else pinned,
+                  "muted": current["muted"] if muted is None else muted}
+        if target != current:
+            self.store.append("member.pref_set",
+                              {"group_id": group_id, "member": name, **target})
+            self._project_new()
+        return target
+
     def members(self, group_id: str) -> list[dict]:
         return list(self._members.get(group_id, []))
 
@@ -341,3 +400,9 @@ class GroupService:
             p.setdefault("created_at", e["ts"])  # 事件信封时间回填（历史消息亦可追溯）
             self._messages[p["message_id"]] = p
             self._group_seq[p["group_id"]] = max(self._group_seq.get(p["group_id"], 0), p["group_seq"])
+        elif e["kind"] == "message.read":
+            key = (p["group_id"], p["reader"])
+            self._read_marks[key] = max(self._read_marks.get(key, 0), p["seq"])
+        elif e["kind"] == "member.pref_set":
+            self._member_prefs[(p["group_id"], p["member"])] = {
+                "pinned": bool(p.get("pinned")), "muted": bool(p.get("muted"))}

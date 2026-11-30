@@ -23,7 +23,7 @@ from threading import BoundedSemaphore, RLock, get_ident
 
 from fastapi import BackgroundTasks, FastAPI, Header, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
 from .events import EventStore, IdempotencyConflict
 from .host_agent import HostAgentError
@@ -63,6 +63,27 @@ class V1TaskCreateIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     brief: str = Field(min_length=1, max_length=10000)
     client_task_id: str = Field(min_length=1, max_length=128)
+
+
+class V1RemarkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    remark: StrictStr = Field(max_length=40)
+
+
+class V1MemberPrefsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pinned: StrictBool | None = None
+    muted: StrictBool | None = None
+
+
+class V1FriendRequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    to: str = Field(min_length=1, max_length=80)
+
+
+class V1ReadIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    seq: int | None = Field(default=None, ge=0)
 
 
 class V1SkillIn(BaseModel):
@@ -160,14 +181,22 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
     def _is_member(gid: str, name: str) -> bool:
         return name in {m["name"] for m in groups.members(gid)}
 
-    def _conversation(gid: str) -> dict:
+    def _conversation(gid: str, viewer: str | None = None) -> dict:
         g = groups._groups[gid]
         msgs = groups.messages(gid)
         last = msgs[-1] if msgs else None
-        out = {"conversation_id": gid, "name": g.get("name"), "mode": g.get("mode"),
+        name = g.get("name")
+        if g.get("direct_humans") and viewer in g["direct_humans"]:
+            # QQ 语义：人类私聊窗口对每个 viewer 显示对方名字（备注名优先）
+            other = next(n for n in g["direct_humans"] if n != viewer)
+            name = friends.remark_of(viewer, other) or other
+        out = {"conversation_id": gid, "name": name, "mode": g.get("mode"),
                "conversation_type": g.get("conversation_type", "group"),
                "group_number": numbers.assign("group", gid),
                "members_count": len(groups.members(gid)),
+               "unread_count": groups.unread_count(gid, viewer) if viewer else 0,
+               "pinned": groups.member_prefs(gid, viewer)["pinned"] if viewer else False,
+               "muted": groups.member_prefs(gid, viewer)["muted"] if viewer else False,
                "last_message": ({"sender": last["sender"],
                                  "text": "消息已撤回" if last.get("recalled") else last["text"][:80],
                                  "created_at": last.get("created_at")} if last else None)}
@@ -179,6 +208,8 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
         group = groups._groups[gid]
         if group.get("conversation_type") != "direct":
             return _is_member(gid, name)
+        if group.get("direct_humans"):
+            return name in group["direct_humans"] and _is_member(gid, name)
         return (group.get("direct_owner") == name
                 and any(m.get("role_id") == group.get("direct_role_id")
                         for m in groups.members(gid)))
@@ -197,17 +228,134 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
                 "server_time": time.time(),
                 "features": {"task_intake": local_task_execution, "group_reply": group_reply is not None,
                              "agent_role_management": local_agent_roles},
-                "conversations": [_conversation(gid) for gid in groups._groups
+                "conversations": [_conversation(gid, p["name"]) for gid in groups._groups
                                   if _conversation_visible(gid, p["name"])],
                 "friends": [dict(f, qq_number=numbers.assign("member", f["name"]))
-                            for f in friends.list()],
+                            for f in friends.list_for(p["name"])],
+                "friend_requests": {"incoming": friends.incoming_for(p["name"]),
+                                    "outgoing": friends.outgoing_for(p["name"])},
                 "credits": {"name": p["name"], "balance": credits.balance_of(p["name"])}}
 
     @app.get("/v1/conversations")
     def v1_conversations(authorization: str | None = Header(default=None)):
         p = _bearer(authorization)
-        return [_conversation(gid) for gid in groups._groups
+        return [_conversation(gid, p["name"]) for gid in groups._groups
                 if _conversation_visible(gid, p["name"])]
+
+    @app.post("/v1/conversations/{gid}/read")
+    def v1_mark_read(gid: str, body: V1ReadIn,
+                     authorization: str | None = Header(default=None)):
+        """已读回执：把当前主体的已读水位推到 seq（缺省=群头）。只增不减，幂等。"""
+        p = _bearer(authorization)
+        _require_member(gid, p["name"])
+        return {"ok": True, "last_read": groups.mark_read(gid, p["name"], body.seq)}
+
+    @app.patch("/v1/conversations/{gid}/member-prefs")
+    def v1_set_member_prefs(gid: str, body: V1MemberPrefsIn,
+                            authorization: str | None = Header(default=None)):
+        """per-user 会话偏好：置顶 pinned / 免打扰 muted（成员级，互不影响他人）。"""
+        p = _bearer(authorization)
+        _require_member(gid, p["name"])
+        return groups.set_member_prefs(gid, p["name"], pinned=body.pinned, muted=body.muted)
+
+    # ---- 人类好友：搜索 / 双向请求 / 私聊 ----
+
+    @app.get("/v1/users")
+    def v1_users(q: str = "", authorization: str | None = Header(default=None)):
+        """人类用户目录（预览环境=同机已登录主体），排除自己，支持名字子串过滤。"""
+        p = _bearer(authorization)
+        query = q.strip().lower()
+        out = []
+        for name, principal in sorted(identity._principals.items()):
+            if principal["kind"] != "human" or name == p["name"]:
+                continue
+            if query and query not in name.lower():
+                continue
+            out.append({"name": name, "qq_number": numbers.assign("member", name)})
+        return out
+
+    @app.get("/v1/friends")
+    def v1_friends(authorization: str | None = Header(default=None)):
+        p = _bearer(authorization)
+        return [{"name": f["name"], "kind": f.get("kind", "human"),
+                 "remark": f.get("remark", ""),
+                 "qq_number": numbers.assign("member", f["name"])}
+                for f in friends.list_for(p["name"])]
+
+    @app.get("/v1/friend-requests")
+    def v1_friend_requests(authorization: str | None = Header(default=None)):
+        p = _bearer(authorization)
+        return {"incoming": friends.incoming_for(p["name"]),
+                "outgoing": friends.outgoing_for(p["name"])}
+
+    @app.post("/v1/friend-requests")
+    def v1_friend_request(body: V1FriendRequestIn,
+                          authorization: str | None = Header(default=None)):
+        p = _bearer(authorization)
+        to = body.to.strip()
+        if to == p["name"]:
+            raise V1Error(400, "CANNOT_ADD_SELF")
+        if identity._principals.get(to, {}).get("kind") != "human":
+            raise V1Error(404, "UNKNOWN_USER")
+        try:
+            return friends.request(p["name"], to)
+        except ValueError as exc:
+            message = str(exc)
+            if "already friends" in message:
+                raise V1Error(409, "ALREADY_FRIENDS") from exc
+            if "request pending" in message:
+                raise V1Error(409, "REQUEST_PENDING") from exc
+            raise V1Error(400, "INVALID_REQUEST") from exc
+
+    @app.post("/v1/friend-requests/{frm}/approve")
+    def v1_friend_approve(frm: str, authorization: str | None = Header(default=None)):
+        """仅被申请方可同意；同意后成为双向好友。"""
+        p = _bearer(authorization)
+        if not friends.has_pending(frm, p["name"]):
+            raise V1Error(404, "NOT_FOUND")
+        return friends.approve(frm, p["name"])
+
+    @app.post("/v1/friend-requests/{frm}/decline")
+    def v1_friend_decline(frm: str, authorization: str | None = Header(default=None)):
+        p = _bearer(authorization)
+        if not friends.has_pending(frm, p["name"]):
+            raise V1Error(404, "NOT_FOUND")
+        friends.decline(frm, p["name"])
+        return {"ok": True}
+
+    @app.put("/v1/friends/{name}/remark")
+    def v1_set_friend_remark(name: str, body: V1RemarkIn,
+                             authorization: str | None = Header(default=None)):
+        """QQ 备注名：按查看者各记各的；空串=清除。非好友 404，给自己备注 400。"""
+        p = _bearer(authorization)
+        if name == p["name"]:
+            raise V1Error(400, "CANNOT_REMARK_SELF")
+        if not friends.are_friends(p["name"], name):
+            raise V1Error(404, "NOT_FOUND")
+        remark = friends.set_remark(p["name"], name, body.remark.strip())
+        return {"name": name, "remark": remark}
+
+    @app.delete("/v1/friends/{name}")
+    def v1_remove_friend(name: str, authorization: str | None = Header(default=None)):
+        """解除好友：无向边双向同时解除，备注与挂起请求一并清理；历史消息不删。"""
+        p = _bearer(authorization)
+        if not friends.remove_edge(p["name"], name):
+            raise V1Error(404, "NOT_FOUND")
+        return {"ok": True}
+
+    @app.post("/v1/friends/{name}/conversation")
+    def v1_open_friend_conversation(name: str,
+                                    authorization: str | None = Header(default=None)):
+        """好友↔好友私聊（须先加好友）；按无序对幂等，双方互见对方名字。"""
+        p = _bearer(authorization)
+        if not friends.are_friends(p["name"], name):
+            raise V1Error(403, "NOT_FRIENDS")
+        group = groups.create_human_direct_group(p["name"], name)
+        gid = group["group_id"]
+        for human in group["direct_humans"]:
+            if human not in {m["name"] for m in groups.members(gid)}:
+                groups.add_member(gid, kind="human", name=human)
+        return _conversation(gid, p["name"])
 
     # ---- 消息：游标分页 + clientMessageId 幂等 ----
     def _require_group(gid: str) -> None:
@@ -218,8 +366,9 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
         """成员红线（C10）：非成员不得读/写群，缓存与列表不跨账号泄露。"""
         _require_group(gid)
         group = groups._groups[gid]
-        if group.get("conversation_type") == "direct" and not any(
-                member.get("role_id") == group.get("direct_role_id") for member in groups.members(gid)):
+        if (group.get("conversation_type") == "direct" and group.get("direct_role_id")
+                and not any(member.get("role_id") == group.get("direct_role_id")
+                            for member in groups.members(gid))):
             raise V1Error(403, "FORBIDDEN")
         if name not in {m["name"] for m in groups.members(gid)}:
             raise V1Error(403, "FORBIDDEN")
@@ -243,6 +392,7 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
             role = agent_roles.get(member.get("role_id", "")) if agent_roles and member.get("role_id") else None
             out.append({"member_id": member["member_id"], "name": member["name"],
                         "kind": member["kind"], "status": member.get("status", "unknown"),
+                        "qq_number": numbers.assign("member", member.get("role_id") or member["name"]),
                         "duty": role["duty"] if role else member.get("task", ""),
                         "capabilities": role["capabilities"] if role else member.get("capabilities", []),
                         "role_id": member.get("role_id"),
@@ -265,7 +415,8 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
     def v1_agent_roles(authorization: str | None = Header(default=None)):
         p = _bearer(authorization)
         _require_role_management()
-        return agent_roles.list_for(p["name"])
+        return [dict(role, qq_number=numbers.assign("member", role["role_id"]))
+                for role in agent_roles.list_for(p["name"])]
 
     direct_lock = RLock()
 
@@ -284,7 +435,7 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
                 groups.add_member(gid, kind="agent", name=role["name"],
                                   capabilities=role["capabilities"], role_id=role_id,
                                   persona=role["persona"], task=role["duty"])
-            return _conversation(gid)
+            return _conversation(gid, p["name"])
 
     @app.post("/v1/agent-roles")
     def v1_create_agent_role(body: V1AgentRoleIn,
@@ -389,13 +540,15 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
             groups.add_member(gid, kind="agent", name=role["name"],
                               capabilities=role["capabilities"], role_id=role["role_id"],
                               persona=role["persona"], task=role["duty"])
-        return _conversation(gid)
+        return _conversation(gid, p["name"])
 
     @app.post("/v1/conversations/{gid}/members")
     def v1_add_agent_to_conversation(gid: str, body: V1GroupMemberIn,
                                      authorization: str | None = Header(default=None)):
         p = _bearer(authorization)
         _require_member(gid, p["name"])
+        if groups._groups[gid].get("conversation_type") == "direct":
+            raise V1Error(409, "DIRECT_CONVERSATION")
         role = _owned_role(body.role_id, p["name"])
         if any(member.get("role_id") == role["role_id"] for member in groups.members(gid)):
             raise V1Error(409, "MEMBER_EXISTS")
@@ -445,6 +598,8 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
         if not local_task_execution:
             raise V1Error(403, "TASK_INTAKE_DISABLED")
         _require_member(body.group_id, p["name"])
+        if groups._groups[body.group_id].get("conversation_type") == "direct":
+            raise V1Error(409, "DIRECT_CONVERSATION")
         title = body.title.strip()
         brief = body.brief.strip()
         if not title or not brief:
@@ -735,11 +890,14 @@ def install_v1(app: FastAPI, store: EventStore, groups, numbers, friends, credit
             reply_slots.release()
 
     @app.get("/v1/conversations/{gid}/messages")
-    def v1_messages(gid: str, cursor: int = 0, limit: int = 50, authorization: str | None = Header(default=None)):
+    def v1_messages(gid: str, cursor: int = 0, limit: int = 50, q: str = "",
+                    authorization: str | None = Header(default=None)):
         p = _bearer(authorization)
         _require_member(gid, p["name"])
         limit = max(1, min(limit, 200))
-        pending = [m for m in groups.messages(gid) if m["group_seq"] > cursor]
+        query = q.strip()
+        source = groups.messages(gid, q=query) if query else groups.messages(gid)
+        pending = [m for m in source if m["group_seq"] > cursor]
         rows = pending[:limit]
         return {"items": [_message_view(m) for m in rows],
                 "next_cursor": rows[-1]["group_seq"] if rows else None,
